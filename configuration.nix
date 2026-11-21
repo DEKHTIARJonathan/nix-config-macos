@@ -209,6 +209,7 @@
     brews = [
       # Upgrade these independently of Nix with `brew upgrade bun cmake gh jj node prek uv`.
       "oven-sh/bun/bun" # JavaScript runtime, bundler, and package manager.
+      "arduino-cli" # Arduino board management, sketch compilation, and uploads.
       "awscli" # AWS CLI v2.
       "cmake" # Cross-platform build system generator.
       "gh" # GitHub CLI; existing login stays user-managed (`gh auth login` if needed).
@@ -225,6 +226,7 @@
       "oleksandrkrupko/debloat/debloat" # Interactive macOS service management.
     ];
     casks = [
+      "android-platform-tools" # Homebrew copy; the Nix Android SDK stays preferred on PATH.
       "azure-cli" # Microsoft Azure CLI.
       "hiddenbar"
       "codex"
