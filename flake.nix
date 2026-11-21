@@ -158,6 +158,7 @@
             ZSH_RC_FILE = "${home.home-files}/.config/zsh/nix-zshrc";
             ZSH_HOME_DIRECTORY = home.home.homeDirectory;
             ZSH_TEST_BIN = "${pkgs.zsh}/bin/zsh";
+            ANDROID_SYSTEM_PATH = self.darwinConfigurations.mac.config.environment.systemPath;
             PRE_ACTIVATION_FILE = pkgs.writeText "mac-config-pre-activation.sh" self.darwinConfigurations.mac.config.system.activationScripts.preActivation.text;
             DEBLOAT_ACTIVATION_FILE = pkgs.writeText "mac-config-debloat.sh" self.darwinConfigurations.mac.config.system.activationScripts.debloat.text;
             DEBLOAT_USERNAME = host.username;

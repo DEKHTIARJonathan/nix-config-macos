@@ -14,7 +14,7 @@
   # ====================== LOCAL LLM ====================== #
   bionic = {
     url = "https://lmstudio.ai/download/bionic/latest/darwin/arm64";
-    hash = "sha256-6gpVDTSkLrqLA8Mvht1ks+eeLVXxA+jA3R4aH1ndCf8=";
+    hash = "sha256-8TiUOb2AY9LLCeAywL4zq8jPW7zbN2TrLmMWsgSLswI=";
   };
   lm-studio = {
     url = "https://lmstudio.ai/download/latest/darwin/arm64";
@@ -91,7 +91,7 @@
   };
   mole = {
     url = "https://mole.fit/download";
-    hash = "sha256-rBSVo9wLwZqDwbcUIcrASDCAJyaCfagozT6Gpchu8wk=";
+    hash = "sha256-w5UAQ8VRoe0V+UXCnDr2n75NcfM2yRGqneESBU092+E=";
   };
   raycast = {
     url = "https://www.raycast.com/download/mac";

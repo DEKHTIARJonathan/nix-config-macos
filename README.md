@@ -322,10 +322,9 @@ backup with
 `ditto -x -k '/path/to/Example.app.TIMESTAMP.zip.bckp' '/path/to/recovery'`;
 quit the app before restoring the recovered bundle to `/Applications`.
 
-For Android projects, check the SDK components and IDE/project SDK paths before
-removing the old SDK; see [Android SDK maintenance](#android-sdk-maintenance).
-The Nix SDK is read-only and initially contains command-line/platform tools
-only.
+Android projects use Android Studio’s writable SDK at `~/Library/Android/sdk`.
+Check IDE/project SDK paths when migrating from the former Nix SDK; see
+[Android SDK maintenance](#android-sdk-maintenance).
 
 ### 6. Remove old copies individually, after verification
 
@@ -404,11 +403,11 @@ already includes a lock.
 | tree                     | `pkgs.tree`                                        |
 | uv                       | Homebrew formula `uv`                              |
 | watch                    | `pkgs.watch`                                       |
-| android-commandlinetools | `pkgs.androidenv.composeAndroidPackages` SDK       |
-| android-platform-tools   | Same composed SDK, including adb and fastboot      |
+| android-commandlinetools | Android Studio SDK Manager                         |
+| android-platform-tools   | Android Studio SDK; Homebrew cask as fallback      |
 | hiddenbar                | Homebrew cask `hiddenbar`                          |
 
-Both Android entries are included in one SDK package.
+Android Studio manages SDK components in `~/Library/Android/sdk`.
 
 The full `mac` profile includes the
 [Blaze Rust build tool](https://github.com/indexable-inc/blaze) from its
@@ -785,27 +784,32 @@ verify extensions, and check Dock/Terminal behavior.
 
 ## Android SDK maintenance
 
-The initial SDK contains command-line tools and platform-tools, matching your
-casks. It does not invent API levels, build-tools, an NDK, or emulator images
-for projects whose requirements you have not supplied. Declare the components
-you need in `android.nix`, then rebuild. The SDK is read-only, so Gradle and
-Android Studio cannot automatically install missing components into it.
+Android Studio manages the writable SDK at `~/Library/Android/sdk`.
+`android.nix` points `ANDROID_HOME` and `ANDROID_SDK_ROOT` there, using the
+configured account’s home directory. It also adds the SDK’s `platform-tools` and
+`cmdline-tools/latest/bin` directories ahead of the Homebrew fallback paths. Nix
+continues to provide and register JDK 21 and JDK 25, with JDK 21 the default; it
+no longer installs an Android SDK or accepts SDK licenses automatically.
 
-The license acceptance and unfree-package allowance are explicit in
-`android.nix`. Review
-[Google's SDK terms](https://developer.android.com/studio/terms) before building
-if you have not accepted them.
+Use Android Studio’s SDK Manager to install and update project components and
+accept their licenses. For the project reporting missing components, select
+Android platform 36, NDK `28.2.13676358`, and the required Android build-tools
+36.x version. Existing components in this SDK are preserved; no reinstall is
+needed if they are already present.
 
-For Finder-launched Android Studio, select the SDK directory explicitly; shell
-environment variables are not a machine-wide environment for every GUI process.
-Existing project `local.properties` files may still point to your old SDK.
-Update `sdk.dir` where appropriate. Store paths can change after updates.
+After `make install`, open a new login terminal and check:
 
-If you prefer installing SDK components interactively, switch Android back to
-Homebrew: remove `./android.nix` from the flake's modules and add
-`"android-commandlinetools"` and `"android-platform-tools"` to `homebrew.casks`.
-Set up a writable SDK and Java runtime for that workflow. Use one SDK owner at a
-time to avoid mismatched adb binaries and SDK paths.
+```sh
+printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$ANDROID_HOME" "$ANDROID_SDK_ROOT"
+type -a adb fastboot sdkmanager
+ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk"
+```
+
+For Finder-launched Android Studio, explicitly select the same SDK directory;
+shell environment variables do not configure every GUI process. Update any
+project `local.properties` file whose `sdk.dir` still points into `/nix/store`.
+The declared Homebrew `android-platform-tools` cask remains available as a
+fallback when the Studio SDK’s platform tools are absent.
 
 ## Downloaded macOS applications
 
@@ -1097,13 +1101,9 @@ app-cleanup utilities because they delete settings and app data.
 The six PKG products use vendor installers during activation and retain their
 vendor uninstall procedures and services.
 
-Only after updating Android SDK paths, declaring any project-required SDK
-components, and verifying your Android workflows, remove the old casks if they
-are installed:
-
-```bash
-brew uninstall --cask android-commandlinetools android-platform-tools
-```
+Keep Android Studio’s SDK at `~/Library/Android/sdk` and the declared Homebrew
+`android-platform-tools` cask. The former Nix SDK is no longer selected after
+activation and a new login shell; do not delete store paths manually.
 
 Do not enable automatic Homebrew cleanup until all Homebrew-installed items you
 intend to keep are represented in its lists. Keeping `cleanup = "none"` is valid

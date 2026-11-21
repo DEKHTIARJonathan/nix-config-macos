@@ -54,7 +54,7 @@ has passed a build or been activated.
 | `configuration.nix`                   | System CLI packages, Zsh integration, fonts, Nix settings, and Homebrew declarations.                                                                                                                             |
 | `home.nix`                            | Home Manager shell/Git configuration, prompt file, helper commands, and user activation.                                                                                                                          |
 | `desktop.nix`                         | Applies the desktop preferences described in `settings/desktop.json`.                                                                                                                                             |
-| `android.nix`                         | Composed Android SDK, Java runtime, SDK license configuration, and environment variables.                                                                                                                         |
+| `android.nix`                         | Android Studio SDK selection, Java runtimes, and environment variables.                                                                                                                                           |
 | `mac-apps.nix`                        | Single inventory of vendor app downloads, hashes, bundle names, formats, and per-app exceptions.                                                                                                                  |
 | `app-installation.nix`                | Produces native installation manifests and orders system activation.                                                                                                                                              |
 | `pkgs/app-sources.nix`                | Creates fixed-output `fetchurl` downloads from the app inventory.                                                                                                                                                 |
@@ -151,7 +151,7 @@ appropriate. Do not stage unrelated user work.
 | Change a Brew-owned tool            | Edit the existing `homebrew.brews` or `homebrew.casks` declarations.                                        |
 | Change personal Zsh or Git behavior | Edit `home.nix`, `settings/p10k.zsh`, or `settings/git.json`, as applicable.                                |
 | Change desktop preferences          | Edit the relevant `settings/` source or its restoration logic.                                              |
-| Add an Android SDK component        | Declare the required component in `android.nix`.                                                            |
+| Add an Android SDK component        | Install the required component through Android Studio’s SDK Manager.                                        |
 
 Do not install duplicate npm, Homebrew, or manually downloaded copies of a tool
 already assigned an owner. Homebrew intentionally remains available for the
@@ -171,10 +171,14 @@ from macOS or explicitly required by a project individually.
 
 Nix installs Rustup, while Rustup manages toolchains separately. Do not add a
 competing global Rust compiler or run `rustup self update` against the Nix copy.
-The Android SDK is read-only and initially small: add only project-required API
-levels, build tools, emulators, or NDKs. Do not use `sdkmanager --install` to
-modify its store path. Finder-launched Android Studio may require explicit SDK
-selection after store paths change.
+Android Studio manages the writable SDK at `~/Library/Android/sdk`.
+`android.nix` derives this path from the configured account, sets both Android
+SDK variables, and prefers its tools over the Homebrew platform-tools fallback.
+Keep the Java runtimes and registration managed by Nix. Do not reintroduce a
+competing Nix SDK. Install project-required components and accept licenses
+through Android Studio’s SDK Manager; preserve existing SDK data.
+Finder-launched Android Studio and project `sdk.dir` settings must select the
+same writable SDK.
 
 ## Required app download and hash workflow
 

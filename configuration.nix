@@ -226,7 +226,7 @@
       "oleksandrkrupko/debloat/debloat" # Interactive macOS service management.
     ];
     casks = [
-      "android-platform-tools" # Homebrew copy; the Nix Android SDK stays preferred on PATH.
+      "android-platform-tools" # Fallback adb/fastboot; Android Studio SDK tools take precedence.
       "azure-cli" # Microsoft Azure CLI.
       "hiddenbar"
       "codex"

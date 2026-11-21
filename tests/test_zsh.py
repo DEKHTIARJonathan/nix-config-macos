@@ -30,6 +30,68 @@ def write_startup_files(home):
     "Generated startup files are supplied by the Nix check",
 )
 class ZshTests(unittest.TestCase):
+    def test_android_tools_preserve_native_and_project_precedence(self):
+        for interactive in (False, True):
+            for selection in ("sdk", "brew", "project"):
+                with (
+                    self.subTest(interactive=interactive, selection=selection),
+                    tempfile.TemporaryDirectory() as directory,
+                ):
+                    home = Path(directory)
+                    write_startup_files(home)
+                    sdk = home / "Library/Android/sdk/platform-tools"
+                    native = home / "native/bin"
+                    brew = home / "brew/bin"
+                    project = home / "project tools/bin"
+                    for folder in (sdk, native, brew, project):
+                        folder.mkdir(parents=True)
+                    tools = [native / "sqlite3", sdk / "sqlite3", brew / "adb"]
+                    if selection != "brew":
+                        tools.append(sdk / "adb")
+                    if selection == "project":
+                        tools.append(project / "adb")
+                    for tool in tools:
+                        tool.write_text("#!/bin/sh\nexit 0\n")
+                        tool.chmod(0o755)
+                    replacements = {
+                        "/usr/bin": str(native),
+                        "/opt/homebrew/bin": str(brew),
+                    }
+                    paths = (
+                        os.environ["ANDROID_SYSTEM_PATH"]
+                        .replace(os.environ["ZSH_HOME_DIRECTORY"], directory)
+                        .replace("$HOME", directory)
+                        .replace("$USER", "test-user")
+                        .split(":")
+                    )
+                    paths = [replacements.get(path, path) for path in paths]
+                    if selection == "project":
+                        paths.insert(0, str(project))
+                    result = subprocess.run(
+                        [
+                            os.environ["ZSH_TEST_BIN"],
+                            "-dic" if interactive else "-dc",
+                            (
+                                'print -r -- "SQLITE:$commands[sqlite3]"; '
+                                'print -r -- "ADB:$commands[adb]"'
+                            ),
+                        ],
+                        env={
+                            "HOME": directory,
+                            "ZDOTDIR": directory,
+                            "PATH": ":".join(paths),
+                            "TERM": "dumb",
+                            "__ETC_ZSHENV_SOURCED": "1",
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    )
+                    lines = result.stdout.splitlines()
+                    self.assertIn(f"SQLITE:{native}/sqlite3", lines)
+                    expected = {"sdk": sdk, "brew": brew, "project": project}
+                    self.assertIn(f"ADB:{expected[selection]}/adb", lines)
+
     def test_writable_entry_point_retains_app_edits_and_loads_managed_updates(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
