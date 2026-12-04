@@ -6,9 +6,6 @@
     # The Darwin branch includes macOS build fixes.
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
 
-    # Rust build tool, with upstream's own nixpkgs and pinned nightly toolchain.
-    blaze.url = "github:indexable-inc/blaze";
-
     nix-darwin = {
       url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
       # Use one shared nixpkgs revision rather than two independent copies.
@@ -31,7 +28,6 @@
   outputs =
     {
       self,
-      blaze,
       nix-darwin,
       nix-homebrew,
       home-manager,
@@ -71,10 +67,24 @@
       # Configuration names are independent of the computer's hostname.
       darwinConfigurations = {
         mac = mkSystem [
-          {
-            # Keep Blaze and its build dependencies out of lightweight builds.
-            environment.systemPackages = [ blaze.packages.${host.system}.default ];
-          }
+          (
+            { pkgs, ... }:
+            let
+              blaze = pkgs.callPackage ./pkgs/blaze.nix { };
+            in
+            {
+              environment.systemPackages = [ blaze ];
+              home-manager.users.${host.username} =
+                { lib, ... }:
+                {
+                  home.activation.blazeToolchain = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+                    run mkdir -p "$HOME/.blaze/toolchain"
+                    run ${pkgs.rsync}/bin/rsync -r --ignore-existing \
+                      ${blaze}/share/blaze/toolchain/ "$HOME/.blaze/toolchain/"
+                  '';
+                };
+            }
+          )
         ];
         lightweight = mkSystem [
           {
@@ -93,6 +103,7 @@
 
       # Build one app with `nix build .#signal`; `.src` builds just its download.
       packages.${host.system} = appPackages // {
+        blaze = self.darwinConfigurations.mac.pkgs.callPackage ./pkgs/blaze.nix { };
         # Available on the first build, without installing the system first.
         inherit (self.darwinConfigurations.mac.pkgs) nix-output-monitor;
       };
