@@ -43,8 +43,8 @@ in
     stateVersion = "26.05";
     sessionVariables.CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE = "1";
     packages = [
-      restore
       editors
+      restore
       verifyTools
     ];
     file = {
@@ -102,8 +102,8 @@ in
       }
     ];
     shellAliases = {
-      python = "python3";
       code = "'/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'";
+      python = "python3";
       vscode = "'/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'";
       zed = "'/Applications/Zed.app/Contents/MacOS/cli'";
     };

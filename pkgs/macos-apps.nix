@@ -16,10 +16,10 @@ lib.mapAttrs (
       src = sources.${name};
     }
     // builtins.removeAttrs app [
-      "url"
+      "downloadName"
       "hash"
       "removeQuarantine"
-      "downloadName"
+      "url"
     ]
   )
 ) inventory

@@ -29,7 +29,6 @@
         nix-darwin.lib.darwinSystem {
           specialArgs = { inherit username; };
           modules = [
-            { nixpkgs.hostPlatform = system; }
             ./darwin.nix
             home-manager.darwinModules.home-manager
             {
@@ -41,6 +40,7 @@
                 users.${username} = import ./home.nix;
               };
             }
+            { nixpkgs.hostPlatform = system; }
           ];
         };
     in
@@ -58,11 +58,11 @@
         {
           default = pkgs.mkShellNoCC {
             packages = with pkgs; [
-              nixfmt
-              statix
               deadnix
-              shellcheck
+              nixfmt
               python3
+              shellcheck
+              statix
             ];
           };
         }
@@ -77,11 +77,11 @@
             pkgs.runCommand "mac-config-checks"
               {
                 nativeBuildInputs = with pkgs; [
-                  nixfmt
-                  statix
                   deadnix
-                  shellcheck
+                  nixfmt
                   python3
+                  shellcheck
+                  statix
                 ];
               }
               ''

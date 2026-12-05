@@ -10,7 +10,9 @@ everyday tools remain available without entering a development shell.
 | File                    | Purpose                                                               |
 | ----------------------- | --------------------------------------------------------------------- |
 | `host.nix`              | Account, Apple Silicon platform, Nix ownership, compatibility version |
-| `flake.nix`             | Inputs and the `mac` / `lightweight` configurations                   |
+| `flake.nix`             | Flake inputs and named macOS configurations                           |
+| `darwin-host.nix`       | Shared host identity and Nix daemon configuration                     |
+| `github-runner.nix`     | Native Apple Silicon GitHub Actions host dependencies                 |
 | `configuration.nix`     | Persistent packages, shell integration, Homebrew management           |
 | `home.nix`              | Home Manager: Zsh, Git, writable settings seeding, restore commands   |
 | `desktop.nix`           | Captured appearance, locale, Dock, and trackpad preferences           |
@@ -29,6 +31,45 @@ Firefox, Brave, Raycast, and the personal environment described below are also
 declared here. CLI tools and system configuration are managed by Nix; GUI apps
 are writable native installations. Homebrew manages Hidden Bar, Codex CLI,
 Claude Code, Railway CLI, and herdr, with automatic removal disabled.
+
+## Native GitHub Actions runner
+
+Use the `github-runner` profile on a dedicated Apple Silicon Mac. It supplies
+the host tools for TitanMesh and StrataCore CI and installs three desktop apps:
+Mole, Zed, and The Unarchiver. The workflows install the pinned Rust toolchain,
+sccache, Cargo utilities, Node and Bun. All profiles install Xcode during
+activation. Verify the selected SDK with `xcrun --sdk macosx --show-sdk-path`.
+
+From this checkout, with the existing service account configured in `host.nix`:
+
+```sh
+make setup
+make install PROFILE=github-runner
+```
+
+Register FalconDev and set the project's cache endpoint in the runner's `.env`
+using the project's native macOS worker instructions. An existing runner can
+keep its registration. When it is idle, run the following as its service account
+from its installation directory. This sets the native CI tool paths that the
+service restores on startup.
+
+```sh
+./svc.sh stop
+printf '%s\n' "$HOME/.cargo/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin" > .path.new && mv .path.new .path
+./svc.sh start
+```
+
+The runner profile leaves personal Git configuration to the service account. For
+an account previously managed by the desktop profile, check
+`ls -l ~/.gitconfig`. If it points into the read-only Nix store, preserve its
+contents in a writable regular file before running checkout:
+
+```sh
+if [ -L "$HOME/.gitconfig" ]; then
+  (umask 077 && cat "$HOME/.gitconfig" > "$HOME/.gitconfig.runner-new") &&
+    mv "$HOME/.gitconfig.runner-new" "$HOME/.gitconfig"
+fi
+```
 
 ## Bootstrap prerequisites
 
@@ -57,9 +98,9 @@ retrying. Setup waits up to 30 minutes for Apple's dialog; Ctrl-C cancels it.
 Setup installs prerequisites only. Review `host.nix` and `settings/git.json`,
 then use `make build` to build or `make install` to build and activate.
 Activation installs Homebrew, the configured tools and apps, and Rosetta when
-needed through the existing configuration. Full Xcode and editor extension setup
-remain separate. Setup does not build the flake, update `flake.lock`, or
-activate settings.
+needed through the existing configuration. All three profiles install full Xcode
+and complete first-launch setup. Editor extension setup remains separate. Setup
+does not build the flake, update `flake.lock`, or activate settings.
 
 The Makefile finds Nix in its standard profile paths immediately after setup and
 passes `nix-command`/`flakes` flags explicitly, including to the progress
@@ -222,8 +263,8 @@ nix-darwin adopts it. The original file is moved atomically into a private,
 unique `/etc/bashrc.before-nix-darwin.*/bashrc` backup, whose exact path is
 printed during activation. Existing backups and nix-darwin-managed links are
 left intact. Backup failures stop activation; unrelated symlinks and non-regular
-files require manual inspection. This runs for both profiles, only during
-activation.
+files require manual inspection. This runs for both desktop profiles, only
+during activation.
 
 Custom content from the old Bash configuration remains in the backup rather than
 being sourced automatically. Move any custom setup you want to retain into
@@ -738,6 +779,15 @@ not execute debloat against the host.
 
 ### Xcode and Apple developer tools
 
+Before the first activation, sign in to the Mac App Store as the account in
+`host.nix`. On all three profiles, `make install` installs Xcode from the App
+Store, selects `/Applications/Xcode.app/Contents/Developer`, accepts the license
+and runs any pending first-launch tasks. A subsequent activation repeats these
+checks after an Xcode update. To verify the installation on any profile, run
+`xcodebuild -checkFirstLaunchStatus` and `xcrun --sdk macosx --show-sdk-path`.
+
+The desktop profiles also provide the development-tools verifier.
+
 ```sh
 mac-config-verify-development-tools
 # Before activation, using an existing Python:
@@ -748,11 +798,6 @@ This read-only check verifies full Xcode selection, its version and first-launch
 readiness, the Command Line Tools receipt and files, clang, and macOS SDK
 resolution. It returns nonzero with diagnostics for missing/incomplete tools; it
 never installs tools, changes `xcode-select`, or accepts licenses.
-
-On this Mac, Xcode **27.0 (27A266a)** is selected, Command Line Tools **27.0**
-are installed, and clang and the macOS SDK resolve. However,
-`xcodebuild -checkFirstLaunchStatus` returns a failure. Open Xcode to complete
-its requested first-launch setup, then rerun the verifier.
 
 ### Settings validation
 

@@ -15,10 +15,10 @@
 }:
 assert lib.assertMsg (builtins.elem format [
   "dmg"
-  "zip"
-  "pkg"
-  "zip-pkg"
   "dmg-pkg"
+  "pkg"
+  "zip"
+  "zip-pkg"
 ]) "Unsupported macOS installer format: ${format}";
 let
   isDmg = builtins.elem format [
@@ -26,9 +26,9 @@ let
     "dmg-pkg"
   ];
   isInstaller = builtins.elem format [
+    "dmg-pkg"
     "pkg"
     "zip-pkg"
-    "dmg-pkg"
   ];
 in
 assert lib.assertMsg (
@@ -41,8 +41,8 @@ stdenvNoCC.mkDerivation (
 
     nativeBuildInputs =
       lib.optionals isDmg [
-        undmg
         _7zz
+        undmg
       ]
       ++ lib.optional (builtins.elem format [
         "zip"

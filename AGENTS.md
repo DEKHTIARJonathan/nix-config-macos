@@ -142,6 +142,18 @@ changes. Git-backed flakes omit untracked source files: ensure newly referenced
 source files are included before a build, staging only intended files when
 appropriate. Do not stage unrelated user work.
 
+## Alphabetical ordering in Nix files
+
+Keep every order-independent list in every `.nix` file alphabetical, including
+nested lists and module imports. Sort by the name or path as written, ignoring
+case. Apply the same rule to named inventories such as the app catalog, profile
+definitions, and shell aliases. Insert new entries in their sorted position and
+keep each entry's comments with it.
+
+Preserve order wherever it affects behavior, including PATH precedence,
+activation dependencies, and build phases. When that dependency is not obvious,
+add a brief comment explaining which entry must come first and why.
+
 ## Choosing where software belongs
 
 | Request                             | Default location and behavior                                                                               |

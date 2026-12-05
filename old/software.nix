@@ -22,8 +22,8 @@ let
     item:
     if item.package == "python312" then
       pkgs.python312.withPackages (ps: [
-        ps.pip
         ps.packaging
+        ps.pip
         ps.tkinter
       ])
     else if item.package == "corepack" then

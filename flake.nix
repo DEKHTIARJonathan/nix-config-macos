@@ -36,6 +36,11 @@
     let
       host = import ./host.nix;
       appPackages = import ./pkgs/macos-apps.nix { pkgs = self.darwinConfigurations.mac.pkgs; };
+      sharedModules = [
+        ./darwin-host.nix
+        nix-homebrew.darwinModules.nix-homebrew
+        ./xcode.nix
+      ];
       mkSystem =
         extraModules:
         nix-darwin.lib.darwinSystem {
@@ -44,28 +49,47 @@
             inherit host;
           };
 
-          modules = extraModules ++ [
-            nix-homebrew.darwinModules.nix-homebrew
-            home-manager.darwinModules.home-manager
-            {
-              home-manager = {
-                useGlobalPkgs = true;
-                useUserPackages = true;
-                backupFileExtension = "before-nix";
-                extraSpecialArgs = { inherit host; };
-                users.${host.username} = import ./home.nix;
-              };
-            }
-            ./configuration.nix
-            ./android.nix
-            ./app-installation.nix
-            ./desktop.nix
-          ];
+          modules =
+            sharedModules
+            ++ extraModules
+            ++ [
+              ./android.nix
+              ./app-installation.nix
+              ./configuration.nix
+              ./desktop.nix
+              home-manager.darwinModules.home-manager
+              {
+                home-manager = {
+                  useGlobalPkgs = true;
+                  useUserPackages = true;
+                  backupFileExtension = "before-nix";
+                  extraSpecialArgs = { inherit host; };
+                  users.${host.username} = import ./home.nix;
+                };
+              }
+            ];
         };
     in
     {
       # Configuration names are independent of the computer's hostname.
       darwinConfigurations = {
+        github-runner = nix-darwin.lib.darwinSystem {
+          specialArgs = { inherit host; };
+          modules = sharedModules ++ [ ./github-runner.nix ];
+        };
+        lightweight = mkSystem [
+          {
+            macApps.include = [
+              "chrome"
+              "gitkraken"
+              "lulu"
+              "mole"
+              "tailscale"
+              "the-unarchiver"
+              "zed"
+            ];
+          }
+        ];
         mac = mkSystem [
           (
             { pkgs, ... }:
@@ -85,19 +109,6 @@
                 };
             }
           )
-        ];
-        lightweight = mkSystem [
-          {
-            macApps.include = [
-              "chrome"
-              "gitkraken"
-              "lulu"
-              "mole"
-              "tailscale"
-              "the-unarchiver"
-              "zed"
-            ];
-          }
         ];
       };
 
@@ -150,9 +161,9 @@
         pkgs.runCommand "mac-config-settings-tests"
           {
             nativeBuildInputs = [
-              python
               pkgs._7zz
               pkgs.undmg
+              python
             ];
             # Exercise generated build commands with local archives, never vendors.
             APP_BUILD_PHASES = pkgs.writeText "app-build-phases.json" (

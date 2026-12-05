@@ -11,8 +11,8 @@ in
   users.users.${username}.home = "/Users/${username}";
   nixpkgs.config.allowUnfree = true;
   nix.settings.experimental-features = [
-    "nix-command"
     "flakes"
+    "nix-command"
   ];
   programs.zsh.enable = true;
   environment.systemPackages = software.packages;
