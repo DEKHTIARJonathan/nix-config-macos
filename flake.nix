@@ -38,8 +38,22 @@
       appPackages = import ./pkgs/macos-apps.nix { pkgs = self.darwinConfigurations.mac.pkgs; };
       sharedModules = [
         ./darwin-host.nix
+        home-manager.darwinModules.home-manager
         nix-homebrew.darwinModules.nix-homebrew
         ./xcode.nix
+        {
+          home-manager = {
+            useGlobalPkgs = true;
+            useUserPackages = true;
+            backupFileExtension = "before-nix";
+            extraSpecialArgs = { inherit host; };
+            users.${host.username}.home = {
+              username = host.username;
+              homeDirectory = host.homeDirectory or "/Users/${host.username}";
+              stateVersion = "26.05";
+            };
+          };
+        }
       ];
       mkSystem =
         extraModules:
@@ -57,16 +71,7 @@
               ./app-installation.nix
               ./configuration.nix
               ./desktop.nix
-              home-manager.darwinModules.home-manager
-              {
-                home-manager = {
-                  useGlobalPkgs = true;
-                  useUserPackages = true;
-                  backupFileExtension = "before-nix";
-                  extraSpecialArgs = { inherit host; };
-                  users.${host.username} = import ./home.nix;
-                };
-              }
+              { home-manager.users.${host.username} = import ./home.nix; }
             ];
         };
     in

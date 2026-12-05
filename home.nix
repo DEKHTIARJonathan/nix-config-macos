@@ -38,9 +38,6 @@ let
 in
 {
   home = {
-    username = host.username;
-    homeDirectory = host.homeDirectory or "/Users/${host.username}";
-    stateVersion = "26.05";
     sessionVariables.CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE = "1";
     packages = [
       editors

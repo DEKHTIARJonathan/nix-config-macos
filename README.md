@@ -47,6 +47,10 @@ make setup
 make install PROFILE=github-runner
 ```
 
+On macOS 15.5 or later, the runner profile grants all apps local network access
+to `192.168.0.0/16` on Ethernet and Wi-Fi. Restart the Mac after first applying
+this exception so macOS loads it.
+
 Register FalconDev and set the project's cache endpoint in the runner's `.env`
 using the project's native macOS worker instructions. An existing runner can
 keep its registration. When it is idle, run the following as its service account
@@ -59,17 +63,10 @@ printf '%s\n' "$HOME/.cargo/bin:/run/current-system/sw/bin:/nix/var/nix/profiles
 ./svc.sh start
 ```
 
-The runner profile leaves personal Git configuration to the service account. For
-an account previously managed by the desktop profile, check
-`ls -l ~/.gitconfig`. If it points into the read-only Nix store, preserve its
-contents in a writable regular file before running checkout:
-
-```sh
-if [ -L "$HOME/.gitconfig" ]; then
-  (umask 077 && cat "$HOME/.gitconfig" > "$HOME/.gitconfig.runner-new") &&
-    mv "$HOME/.gitconfig.runner-new" "$HOME/.gitconfig"
-fi
-```
+The runner's Home Manager generation leaves Git configuration to the service
+account. On a switch from a desktop profile, Home Manager removes its previous
+`~/.gitconfig` link along with other retired desktop links. A personal regular
+`~/.gitconfig` stays in place.
 
 ## Bootstrap prerequisites
 
