@@ -36,9 +36,9 @@ Claude Code, Railway CLI, and herdr, with automatic removal disabled.
 
 Use the `github-runner` profile on a dedicated Apple Silicon Mac. It supplies
 native tools for TitanMesh, StrataCore and FrameForge CI. Bison and Flex build
-the native SDKs. FFmpeg and ffprobe generate and inspect test videos. The GitHub
-CLI supports release uploads. Each workflow selects its own Rust, Python and
-JavaScript tools. The profile also installs Mole, The Unarchiver and Zed.
+the native SDKs. The GitHub CLI supports release uploads. Each workflow selects
+its own Rust, Python and JavaScript tools. The profile also installs Mole, The
+Unarchiver and Zed.
 
 From this checkout, with the existing service account configured in `host.nix`:
 
@@ -58,11 +58,12 @@ worker update procedure if an existing LaunchAgent needs a new PATH.
 [Worker installation and updates](https://github.com/OpenSpeleo/ci-configuration/blob/master/docs/START.md)
 
 After activation, verify command resolution in a scheduled job with
-`type -a bison flex ffmpeg ffprobe gh`. Run FrameForge's media fixture check
-with the workflow-selected Python. Check Xcode with
-`xcodebuild -checkFirstLaunchStatus`, `xcrun --sdk macosx --show-sdk-path` and
-`xcrun --find metal`. App Store authentication and any required Xcode component
-installation take place on the host before qualification.
+`type -a bison flex gh`. FrameForge exercises its own FFmpeg SDK against a
+checked-in media fixture. Runner activation checks the Metal compiler and
+library tool as the configured CI user after Xcode first launch. If either check
+fails, it downloads the Metal Toolchain for the selected Xcode and rechecks both
+tools. In a scheduled job, verify the same environment with
+`xcrun --sdk macosx metal --version` and `xcrun --sdk macosx --find metallib`.
 
 For an existing permanent FalconDev service installed with `svc.sh`, the service
 reads `.path` from its installation directory. Update it as the service account
