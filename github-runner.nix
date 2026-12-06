@@ -16,8 +16,12 @@
 
   environment.systemPackages = with pkgs; [
     bash
+    bison
     cmake
     curl
+    ffmpeg
+    flex
+    gh
     git
     git-lfs
     gnumake

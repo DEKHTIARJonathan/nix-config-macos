@@ -35,10 +35,10 @@ Claude Code, Railway CLI, and herdr, with automatic removal disabled.
 ## Native GitHub Actions runner
 
 Use the `github-runner` profile on a dedicated Apple Silicon Mac. It supplies
-the host tools for TitanMesh and StrataCore CI and installs three desktop apps:
-Mole, Zed, and The Unarchiver. The workflows install the pinned Rust toolchain,
-sccache, Cargo utilities, Node and Bun. All profiles install Xcode during
-activation. Verify the selected SDK with `xcrun --sdk macosx --show-sdk-path`.
+native tools for TitanMesh, StrataCore and FrameForge CI. Bison and Flex build
+the native SDKs. FFmpeg and ffprobe generate and inspect test videos. The GitHub
+CLI supports release uploads. Each workflow selects its own Rust, Python and
+JavaScript tools. The profile also installs Mole, The Unarchiver and Zed.
 
 From this checkout, with the existing service account configured in `host.nix`:
 
@@ -51,11 +51,22 @@ On macOS 15.5 or later, the runner profile grants all apps local network access
 to `192.168.0.0/16` on Ethernet and Wi-Fi. Restart the Mac after first applying
 this exception so macOS loads it.
 
-Register FalconDev and set the project's cache endpoint in the runner's `.env`
-using the project's native macOS worker instructions. An existing runner can
-keep its registration. When it is idle, run the following as its service account
-from its installation directory. This sets the native CI tool paths that the
-service restores on startup.
+The scheduler's worker installer captures PATH for each LaunchAgent. Include
+`/run/current-system/sw/bin` ahead of `/usr/bin` when installing it. A profile
+switch updates the tools behind that stable path. Use the scheduler's idle
+worker update procedure if an existing LaunchAgent needs a new PATH.
+[Worker installation and updates](https://github.com/OpenSpeleo/ci-configuration/blob/master/docs/START.md)
+
+After activation, verify command resolution in a scheduled job with
+`type -a bison flex ffmpeg ffprobe gh`. Run FrameForge's media fixture check
+with the workflow-selected Python. Check Xcode with
+`xcodebuild -checkFirstLaunchStatus`, `xcrun --sdk macosx --show-sdk-path` and
+`xcrun --find metal`. App Store authentication and any required Xcode component
+installation take place on the host before qualification.
+
+For an existing permanent FalconDev service installed with `svc.sh`, the service
+reads `.path` from its installation directory. Update it as the service account
+while that runner is idle.
 
 ```sh
 ./svc.sh stop
