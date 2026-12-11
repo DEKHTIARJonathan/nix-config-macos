@@ -341,19 +341,15 @@ request Java 21 can then use the local JDK without a download URL, provided
 toolchain auto-detection is enabled. Java 21 remains the configured shell
 default; macOS's unversioned `java_home` command may select Java 25.
 
-Docker Desktop owns the Docker CLI and credential helpers in `~/.docker/bin`;
-Home Manager adds that directory to Zsh's PATH, including noninteractive shells.
-Launch Docker Desktop once to complete its setup, then check
-`command -v docker`, `docker version`, and `docker compose version` in a new
-terminal. If the CLI is missing, check Docker Desktop's CLI tools installation
-setting and select the user directory. The engine must be running for server
-commands to work.
+Kiri preferences in `settings/kiri.json` seed missing build, builder, UI, and VM
+settings during activation, including remembered prompts. Existing choices take
+precedence. The snapshot omits device identity, previous Docker context and
+builder state, and the last-seen timestamp.
 
-Docker Desktop's completion setup writes scripts to `~/.docker/completions`.
-Home Manager includes that directory in `FPATH` before Oh My Zsh initializes
-completion. The writable `~/.zshrc` lets Docker's setup button add its shell
-configuration. Open a new terminal and check `print -r -- ${_comps[docker]}`: it
-should show `_docker` when the completion script is installed.
+Kiri uses Forge for native builds. For the Docker CLI, activation links Kiri’s
+bundled Buildx and Compose plugins into Docker’s plugin directory when their
+entries are missing. The shell enables BuildKit for `docker build`. Check plugin
+discovery with `docker buildx version` and `docker compose version`.
 
 GUI apps use their normal `/Applications` locations and remain writable. To
 explicitly reinstall pinned versions, use the native installer command:

@@ -1,0 +1,24 @@
+{
+  "build.json": {
+    "auto": false,
+    "with": "kiri"
+  },
+  "builder.json": {
+    "native": true
+  },
+  "ui.json": {
+    "announceSeen": "0.3.0",
+    "domainsAsked": true,
+    "langAsked": true,
+    "starAsked": true,
+    "startAtLogin": false,
+    "stopOnQuit": true,
+    "theme": "dark"
+  },
+  "vm.json": {
+    "cpus": 5,
+    "disk_gb": 208,
+    "memory_mib": 12288,
+    "swap_mib": 1024
+  }
+}

@@ -14,7 +14,7 @@ def allow_subnet(preferences, domain, subnet):
     ):
         addresses = current.get(key, [])
         if not isinstance(addresses, list):
-            raise ValueError(f"{domain}: {key} must be an array")
+            raise TypeError(f"{domain}: {key} must be an array")
         if subnet not in addresses:
             updates[key] = [*addresses, subnet]
     if updates:

@@ -39,6 +39,7 @@ in
 {
   home = {
     sessionVariables.CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE = "1";
+    sessionVariables.DOCKER_BUILDKIT = "1";
     packages = [
       editors
       restore
@@ -57,6 +58,16 @@ in
     };
     activation.writableZshrc = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
       run ${restore}/bin/mac-config-restore zshrc
+    '';
+    activation.kiriDockerPlugins = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      for name in docker-buildx docker-compose; do
+        plugin="/Applications/Kiri.app/Contents/Resources/bin/cli-plugins/$name"
+        target="''${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins/$name"
+        if [[ -x "$plugin" && ! -e "$target" && ! -L "$target" ]]; then
+          run mkdir -p "$(dirname "$target")"
+          run ln -s "$plugin" "$target"
+        fi
+      done
     '';
     activation.restoreSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run ${restore}/bin/mac-config-restore all --once
@@ -113,7 +124,8 @@ in
         path=("''${inherited_path[@]}" "''${path[@]}" /run/current-system/sw/bin /etc/profiles/per-user/${lib.escapeShellArg host.username}/bin)
         # cargo install puts user tools here even without a Rustup env file.
         path+=("$HOME/.cargo/bin")
-        # Docker Desktop owns these CLI and credential-helper symlinks.
+        path+=("$HOME/.kiri/bin")
+        # Retain Docker CLI helpers installed in the user directory.
         # Keep them available to scripts as well as interactive shells.
         path+=("$HOME/.docker/bin")
         typeset -gU path

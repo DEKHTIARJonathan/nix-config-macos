@@ -46,10 +46,10 @@
     hash = "sha256-pkHPv8ws5gnwfeRKNRNNq1NIXswY5tmvope1FNdL114=";
   };
 
-  docker-desktop = {
-    url = "https://desktop.docker.com/mac/main/arm64/Docker.dmg";
-    hash = "sha256-Dt5/mRe1XDlqF7A8Bpyt9Fen0hkEvCZMbTmP4TLaf7k=";
-  };
+  # docker-desktop = {
+  #   url = "https://desktop.docker.com/mac/main/arm64/Docker.dmg";
+  #   hash = "sha256-Dt5/mRe1XDlqF7A8Bpyt9Fen0hkEvCZMbTmP4TLaf7k=";
+  # };
 
   firefox = {
     url = "https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US";
@@ -76,7 +76,7 @@
     # Explicit Intel exception: the Apple Silicon host needs Rosetta 2.
     format = "dmg-pkg";
     url = "https://dl.google.com/earth/client/advanced/current/GoogleEarthProMac-Intel.dmg";
-    hash = "sha256-IN8PSSfzEvjUfmApS5p3/WDkS+YUdqWB+5GVwCm6CJM=";
+    hash = "sha256-MFFwkV8IxmTAOS44XZtbhvB6dCnzLggPXz9raqiSUoA=";
     appName = "Google Earth Pro.app";
   };
 
@@ -90,6 +90,11 @@
     url = "https://wassets.insta360.com/common/f8aaff945c6c43b5908a352329d4aa43/Insta360_Studio_6.0.6_release_insta360(RC_build99)_20260929_153449_signed_1790668492358.zip";
     hash = "sha256-qYyyqSUudzDQ6cBzfVXHTAa5mTcvrawLRJK52Dlaaxc=";
     appName = "Insta360 Studio.app";
+  };
+
+  kiri = {
+    url = "https://github.com/libracoder/kiri/releases/download/v0.3.2/Kiri-0.3.2-arm64.dmg";
+    hash = "sha256-cob6HxwGNAmeVoHOmwTwumG8WZqSPAxEyQ7djfdSenc=";
   };
 
   lm-studio = {

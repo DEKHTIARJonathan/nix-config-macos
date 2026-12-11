@@ -259,6 +259,30 @@ class RestoreTests(unittest.TestCase):
         self.home = Path(self.temporary.name) / "Home with spaces"
         self.source = ROOT / "settings"
 
+    def test_kiri_seeds_missing_values_and_preserves_existing_preferences(self):
+        restore.seed_kiri(self.source, self.home, dry_run=True)
+        self.assertFalse(self.home.exists())
+        target = self.home / ".kiri/ui.json"
+        target.parent.mkdir(parents=True)
+        original = b'{"theme":"light","extra":true}'
+        target.write_bytes(original)
+        restore.seed_kiri(self.source, self.home)
+        ui = json.loads(target.read_bytes())
+        self.assertEqual(ui["theme"], "light")
+        self.assertTrue(ui["extra"])
+        self.assertIn("startAtLogin", ui)
+        self.assertTrue(target.with_name("vm.json").is_file())
+        build = json.loads(target.with_name("build.json").read_bytes())
+        self.assertIn("with", build)
+        self.assertNotIn("before", build)
+        self.assertTrue(target.with_name("builder.json").is_file())
+        self.assertFalse(target.with_name("share.json").exists())
+        self.assertNotIn("ctxBack", ui)
+        self.assertNotIn("lastSeen", ui)
+        restore.seed_kiri(self.source, self.home)
+        backups = list((restore.state_directory(self.home) / "backups").iterdir())
+        self.assertEqual([p.read_bytes() for p in backups], [original])
+
     def test_finder_preserves_views_backs_up_and_skips_unchanged_preferences(self):
         domain = "com.apple.finder"
         original = {

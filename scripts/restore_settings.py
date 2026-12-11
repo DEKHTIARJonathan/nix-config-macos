@@ -184,6 +184,29 @@ def seed_zshrc(home, dry_run=False, *, store=Path("/nix/store")):
     atomic_write(target, content)
 
 
+def seed_kiri(source, home, dry_run=False):
+    folder = home / ".kiri"
+    if folder.is_symlink():
+        raise RuntimeError(f"Refusing to seed through a symlink: {folder}")
+    for name, defaults in json.loads((source / "kiri.json").read_bytes()).items():
+        target = folder / name
+        if target.is_symlink():
+            raise RuntimeError(f"Refusing to seed through a symlink: {target}")
+        original = target.read_bytes() if target.exists() else None
+        current = json.loads(original) if original is not None else {}
+        if not isinstance(current, dict):
+            raise TypeError(f"Expected a JSON object in {target}")
+        if defaults.keys() <= current.keys():
+            continue
+        print(f"{'Would seed' if dry_run else 'Seeding'} Kiri preferences in {target}")
+        if dry_run:
+            continue
+        if original is not None:
+            atomic_write(backup_path(home, f"kiri-{name}"), original)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        atomic_write(target, (json.dumps(defaults | current) + "\n").encode())
+
+
 def seed_editors(source, home, replace=False, dry_run=False, *, editor=None):
     files = json.loads((source / "editor-files.json").read_text())
     if editor is not None:
@@ -528,6 +551,7 @@ def main():
             "editor-fonts",
             "gitkraken-fonts",
             "editor-keybindings",
+            "kiri",
             "finder",
             "dock",
             "terminal",
@@ -561,6 +585,7 @@ def main():
             "editor-fonts",
             "gitkraken-fonts",
             "editor-keybindings",
+            "kiri",
             "finder",
             "dock",
             "terminal",
@@ -576,6 +601,8 @@ def main():
                 restore_agent_skills(args.source, args.home, dry_run)
             elif component == "zshrc":
                 seed_zshrc(args.home, dry_run)
+            elif component == "kiri":
+                seed_kiri(args.source, args.home, dry_run)
             elif component == "editors":
                 seed_editors(args.source, args.home, args.replace_existing, dry_run)
             elif component == "editor-fonts":
