@@ -191,13 +191,13 @@ class RosettaActivationTests(unittest.TestCase):
         script = script.replace(guard, 'test "$NIX_READY" = 1 || exit 1')
         script = script.replace("/usr/bin/arch", "mock_arch")
         script = script.replace("/usr/sbin/softwareupdate", "mock_softwareupdate")
-        script = (
-            "\n".join(
-                "true" if "prepare_system_shell.py" in line else line
-                for line in script.splitlines()
-            )
-            + "\n"
-        )
+        # Stub both privileged file operations before running the script.
+        helpers = [line for line in script.splitlines() if "prepare_etc.py" in line]
+        self.assertEqual(len(helpers), 2)
+        self.assertIn("prepare_etc.py nix/nix.custom.conf || exit 1", helpers[0])
+        self.assertIn("prepare_etc.py bashrc || exit 1", helpers[1])
+        script = script.replace(helpers[0].split(" ||")[0], 'test "$CONFIG_READY" = 1')
+        script = script.replace(helpers[1], "true")
         harness = """
             set -e
             rosetta_ready=$ROSETTA_READY
@@ -212,16 +212,17 @@ class RosettaActivationTests(unittest.TestCase):
             }
         """
         cases = [
-            # ready, installer fails, installation works, success, probes, installs
-            (False, False, True, False, 0, 0),
-            (True, False, False, True, 2, 0),
-            (False, False, True, True, 3, 1),
-            (False, True, False, False, 1, 1),
-            (False, False, False, False, 2, 1),
+            # Nix ready, config safe, Rosetta ready, fails, works, success, probes, installs
+            (False, True, False, False, True, False, 0, 0),
+            (True, False, False, False, True, False, 0, 0),
+            (True, True, True, False, False, True, 2, 0),
+            (True, True, False, False, True, True, 3, 1),
+            (True, True, False, True, False, False, 1, 1),
+            (True, True, False, False, False, False, 2, 1),
         ]
-        for ready, fails, works, success, probes, installs in cases:
+        for nix, safe, ready, fails, works, success, probes, installs in cases:
             with (
-                self.subTest(ready=ready, fails=fails, works=works),
+                self.subTest(nix=nix, safe=safe, ready=ready, fails=fails, works=works),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 log = Path(directory) / "commands.log"
@@ -238,7 +239,8 @@ class RosettaActivationTests(unittest.TestCase):
                     check=False,
                     env={
                         "PATH": os.defpath,
-                        "NIX_READY": str(int(probes > 0)),
+                        "NIX_READY": str(int(nix)),
+                        "CONFIG_READY": str(int(safe)),
                         "ROSETTA_LOG": str(log),
                         "ROSETTA_READY": str(int(ready)),
                         "ROSETTA_INSTALL_FAILS": str(int(fails)),

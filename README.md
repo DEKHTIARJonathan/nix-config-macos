@@ -313,6 +313,12 @@ PAM authentication files remain managed by macOS
 (`security.pam.services.sudo_local.enable = false`), because this laptop
 protects `/etc/pam.d`.
 
+On all profiles, activation checks `/etc/nix/nix.custom.conf` after verifying
+Determinate. If the file is empty or contains only whitespace and comments, it
+moves the original into a unique private backup and prints the path. Active
+settings or includes stop activation before Rosetta or Bash setup. See
+[Recover from a nix.custom.conf conflict](#recover-from-a-nixcustomconf-conflict).
+
 Activation automatically preserves an unmanaged regular `/etc/bashrc` before
 nix-darwin adopts it. The original file is moved atomically into a private,
 unique `/etc/bashrc.before-nix-darwin.*/bashrc` backup, whose exact path is
@@ -330,6 +336,50 @@ file, then follow the error message and rerun the same command. Do not delete
 `/etc/nix` or Homebrew to work around a conflict. If macOS requests App
 Management permission for your terminal, allow it so activation can install the
 app copies.
+
+### Recover from a nix.custom.conf conflict
+
+The
+[Determinate installer](https://github.com/DeterminateSystems/nix-installer/blob/main/src/action/common/place_nix_configuration.rs)
+can create `/etc/nix/nix.custom.conf` before the
+[Determinate Darwin module](https://docs.determinate.systems/guides/nix-darwin/)
+starts managing it.
+[nix-darwin checks existing files](https://github.com/nix-darwin/nix-darwin/blob/c3e90c89649b07d1a96e4b9dd6cd0d6e44b91a74/modules/system/etc.nix#L39-L87)
+before linking the new configuration. A failure here can occur after a
+successful build. Leave `/etc/nix/nix.conf` and any Bash backup alone.
+
+If an older checkout reported this conflict, retry with the updated checkout
+first. An empty or comment-only regular file needs no manual intervention. If
+activation reports settings, inspect the file privately on the target Mac.
+
+```sh
+sudo ls -ld /etc/nix /etc/nix/nix.custom.conf
+```
+
+Stop if either path is a symlink or the file is not regular. Otherwise, inspect
+the file with `sudo cat /etc/nix/nix.custom.conf` and review any includes. Port
+required non-secret settings to `determinateNix.customSettings` in
+`darwin-host.nix` and arrange separate storage for secrets. Keep credentials out
+of Git, the Nix store and shared logs. Moving the file will deactivate its
+settings until replaced.
+
+Only after reviewing the file and accounting for its settings, preserve the
+original in a new root-only directory on the same filesystem. Run this once.
+
+```sh
+sudo /bin/sh -eu -c '
+  file=/etc/nix/nix.custom.conf
+  test ! -L /etc/nix
+  test ! -L "$file"
+  test -f "$file"
+  backup=$(mktemp -d "$file.before-nix-darwin.XXXXXX")
+  mv "$file" "$backup/"
+  echo "Preserved $file in $backup"
+'
+```
+
+Retry the same install command (`make install` for the standard profile). Keep
+the backup until you have verified the new configuration.
 
 ## Verify the installation
 
@@ -499,12 +549,11 @@ For subsequent changes, see [Normal maintenance](#normal-maintenance).
   `sudo tar -tf /var/root/nix-migration.EXAMPLE/system.tar` using the actual
   path from the manifest. Restore individual settings only after comparing them
   with the current files.
-- **Unexpected files in /etc.** Review the reported files, especially
-  `/etc/nix/nix.custom.conf` and `/etc/nix/registry.json`. Preserve any
-  unmanaged file under a unique private backup name before adoption. Port
-  necessary non-secret options to `determinateNix.customSettings` before
-  retrying. Keep credentials out of the Nix store. Do not overwrite an older
-  backup or edit links through `/etc/static`.
+- **Unexpected files in /etc.** See
+  [Recover from a nix.custom.conf conflict](#recover-from-a-nixcustomconf-conflict).
+  Review any other reported file, including `/etc/nix/registry.json`, separately
+  and preserve it under a unique private backup name before adoption. Do not
+  overwrite an older backup or edit links through `/etc/static`.
 
 ## Remove upstream Nix completely and reinstall
 

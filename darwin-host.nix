@@ -1,4 +1,9 @@
-{ host, lib, ... }:
+{
+  host,
+  lib,
+  pkgs,
+  ...
+}:
 {
   # The managed host protects /etc/pam.d. Keep macOS authentication intact.
   security.pam.services.sudo_local.enable = false;
@@ -47,6 +52,8 @@
   # Run before Rosetta, /etc migration and all other activation writes.
   system.activationScripts.preActivation.text = lib.mkBefore ''
     /bin/bash ${./scripts}/setup.sh --check-nix-quiet || exit 1
+    # The installer may have left a comment-only file at the module's target.
+    ${pkgs.python3}/bin/python3 ${./scripts/prepare_etc.py} nix/nix.custom.conf || exit 1
   '';
 
   # nix-darwin 26.05 modules/nix/default.nix (handleUnmanaged) can reload

@@ -22,7 +22,7 @@
     fi
 
     # Adopt an unmanaged bashrc only after preserving it; never touch managed links.
-    ${pkgs.python3}/bin/python3 ${./scripts/prepare_system_shell.py} || exit 1
+    ${pkgs.python3}/bin/python3 ${./scripts/prepare_etc.py} bashrc || exit 1
   '';
 
   # macOS's default shell. System initialization loads the persistent Nix

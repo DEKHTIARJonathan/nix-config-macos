@@ -192,13 +192,14 @@
           && !cfg.nix.enable
           && !(cfg.launchd.daemons ? nix-daemon)
           && !(etc ? "nix/nix.conf")
-          && etc ? "nix/nix.custom.conf"
+          && etc."nix/nix.custom.conf".enable
           && cfg.determinateNix.registry.nixpkgs.to.path == nixpkgs.outPath
           && !(cfg.environment.variables ? NIX_PATH)
           && builtins.head path == defaultBin
           && pkgs.lib.count (entry: entry == defaultBin) path == 1
           && cfg.system.activationScripts.nix-daemon.text == ""
           && pkgs.lib.hasPrefix "/bin/bash ${./scripts}/setup.sh --check-nix-quiet" pre
+          && pkgs.lib.hasInfix "prepare_etc.py nix/nix.custom.conf || exit 1" pre
         ) (builtins.attrValues self.darwinConfigurations);
         # Drivers can stage a PKG without an app; automatic installers still
         # require one, and optional packages must stay out of system packages.

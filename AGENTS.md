@@ -131,6 +131,11 @@ and the upstream
 on nix-darwin upgrades. The current override prevents reloading upstream Nix
 during the first switch. Preserve disabled sudo PAM customization.
 
+`darwin-host.nix` runs `scripts/prepare_etc.py nix/nix.custom.conf` after the
+Determinate guard on all profiles. Only a regular file with no active lines may
+be backed up automatically. Leave settings and includes in place for private
+review, without logging contents. Never move `nix.conf` or the registry.
+
 `configuration.nix` installs Rosetta during system pre-activation only if
 `/usr/bin/arch -x86_64 /usr/bin/true` fails. The user authorized automatic
 `softwareupdate --install-rosetta --agree-to-license` during activation.
@@ -322,13 +327,12 @@ changes. Removing an inventory entry does not uninstall the native app.
 
 ## Shell, fonts, and Terminal
 
-`configuration.nix` runs `scripts/prepare_system_shell.py` during
-pre-activation, before nix-darwin checks `/etc`. It preserves an unmanaged
-regular `/etc/bashrc` by moving it into a unique private
-`/etc/bashrc.before-nix-darwin.*/bashrc` backup. Preserve managed links,
-existing backups, atomic rename, and failure propagation. Do not source the old
-file automatically or extend this migration to unrelated `/etc` files. Builds
-and tests must not change live shell files.
+`configuration.nix` runs `scripts/prepare_etc.py bashrc` during pre-activation,
+before nix-darwin checks `/etc`. It preserves an unmanaged regular `/etc/bashrc`
+by moving it into a unique private `/etc/bashrc.before-nix-darwin.*/bashrc`
+backup. Preserve managed links, existing backups, atomic rename, and failure
+propagation. Do not source the old file automatically or extend this migration
+to unrelated `/etc` files. Builds and tests must not change live shell files.
 
 Home Manager owns the generated Zsh settings and `.p10k.zsh`. The writable
 `~/.zshrc` loads the managed `~/.config/zsh/nix-zshrc`, allowing applications
