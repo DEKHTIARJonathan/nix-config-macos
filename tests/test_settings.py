@@ -903,6 +903,11 @@ class RestoreTests(unittest.TestCase):
         profile.parent.mkdir(parents=True)
         empty_profile = code.parent / "profiles/new/keybindings.json"
         empty_profile.parent.mkdir(parents=True)
+        codium = (
+            self.home / "Library/Application Support/VSCodium/User/keybindings.json"
+        )
+        codium_profile = codium.parent / "profiles/custom/keybindings.json"
+        codium_profile.parent.mkdir(parents=True)
         zed = self.home / ".config/zed/keymap.json"
         code_original = (
             b'[{"key":"shift+enter","command":"userAction","when":"editorTextFocus"}]'
@@ -911,21 +916,33 @@ class RestoreTests(unittest.TestCase):
         for target, content in (
             (code, code_original),
             (profile, code_original),
+            (codium_profile, code_original),
             (zed, zed_original),
         ):
             target.write_bytes(content)
         restore.restore_editor_keybindings(self.source, self.home, dry_run=True)
         self.assertEqual(code.read_bytes(), code_original)
+        self.assertFalse(codium.exists())
         self.assertFalse(restore.state_directory(self.home).exists())
         restore.restore_editor_keybindings(self.source, self.home)
         self.assertEqual(
             json.loads(empty_profile.read_bytes())[-1]["when"], "terminalFocus"
         )
-        for target in (code, profile):
+        for target in (code, profile, codium_profile):
             updated = json.loads(target.read_bytes())
             self.assertEqual(updated[:-1], json.loads(code_original))
-            self.assertEqual(updated[-1]["when"], "terminalFocus")
-            self.assertEqual(updated[-1]["args"]["text"], "\x1b[13;2u")
+            self.assertEqual(updated[-1:], json.loads(codium.read_bytes()))
+        self.assertEqual(
+            json.loads(codium.read_bytes()),
+            [
+                {
+                    "key": "shift+enter",
+                    "command": "workbench.action.terminal.sendSequence",
+                    "when": "terminalFocus",
+                    "args": {"text": "\x1b[13;2u"},
+                }
+            ],
+        )
         updated = json.loads(zed.read_bytes())
         self.assertEqual(updated[:-1], json.loads(zed_original))
         self.assertEqual(
@@ -941,8 +958,46 @@ class RestoreTests(unittest.TestCase):
         backups = list((restore.state_directory(self.home) / "backups").iterdir())
         self.assertCountEqual(
             [p.read_bytes() for p in backups],
-            [code_original, code_original, zed_original],
+            [code_original, code_original, code_original, zed_original],
         )
+
+    def test_installed_vscodium_gets_keybinding_before_first_launch(self):
+        (self.apps / "VSCodium.app").mkdir(parents=True)
+        target = (
+            self.home / "Library/Application Support/VSCodium/User/keybindings.json"
+        )
+        restore.restore_editor_keybindings(self.source, self.home, dry_run=True)
+        self.assertFalse(self.home.exists())
+        restore.restore_editor_keybindings(self.source, self.home)
+        self.assertEqual(
+            json.loads(target.read_bytes())[0]["args"]["text"], "\x1b[13;2u"
+        )
+        self.assertFalse(target.with_name("settings.json").exists())
+
+    def test_keybinding_failures_do_not_block_other_profiles_or_editors(self):
+        code = self.home / "Library/Application Support/Code/User/keybindings.json"
+        codium = (
+            self.home / "Library/Application Support/VSCodium/User/keybindings.json"
+        )
+        broken = codium.parent / "profiles/broken/keybindings.json"
+        other = codium.parent / "profiles/other/keybindings.json"
+        zed = self.home / ".config/zed/keymap.json"
+        for target in (code, broken, other, zed):
+            target.parent.mkdir(parents=True)
+        code.write_bytes(b"broken")
+        broken.symlink_to(self.home / "outside")
+        with self.assertRaises(RuntimeError) as errors:
+            restore.restore_editor_keybindings(self.source, self.home)
+        self.assertIn("code:", str(errors.exception))
+        self.assertIn("vscodium:", str(errors.exception))
+        self.assertEqual(code.read_bytes(), b"broken")
+        self.assertTrue(broken.is_symlink())
+        self.assertFalse((self.home / "outside").exists())
+        for target in (codium, other):
+            self.assertEqual(
+                json.loads(target.read_bytes())[0]["when"], "terminalFocus"
+            )
+        self.assertEqual(json.loads(zed.read_bytes())[0]["context"], "Terminal")
 
     def test_editor_keybindings_missing_invalid_and_symlink_files(self):
         restore.restore_editor_keybindings(self.source, self.home)

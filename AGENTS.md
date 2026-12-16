@@ -392,6 +392,13 @@ Terminal activation pass, including when `--once` skips the profile snapshot.
 Keep other bindings intact. Merely adding a binding to Basic (Shift-Enter) is
 insufficient for a user running Clear Dark or a custom profile.
 
+Keep `restore_editor_keybindings()` and the font repair on the same editor list.
+Send the same Shift+Enter sequence only with terminal focus in VS Code, VSCodium
+(including existing profiles of both distributions) and Zed. Preserve unrelated
+shortcuts and continue with other profiles after a malformed file. GitKraken and
+Kiri can send identical bytes for Enter and Shift+Enter. A font change or Zsh
+binding cannot recover that distinction in Codex.
+
 Use `plistlib` for binary Terminal snapshots and nested archived font data. Use
 the CFPreferences helper for live preferences; text/XML exports can mishandle
 embedded control characters. Back up before live writes. Terminal may cache its
@@ -608,6 +615,7 @@ reference, not instructions to run them all on every task.
 | `mac-config-restore dock`                                   | Explicitly restore captured Dock order.                                               |
 | `mac-config-restore editors`                                | Seed missing editor settings.                                                         |
 | `mac-config-restore editor-fonts`                           | Repair VS Code, VSCodium and Zed terminal fonts with backups.                         |
+| `mac-config-restore editor-keybindings`                     | Repair terminal Shift+Enter in VS Code, VSCodium and Zed.                             |
 | `mac-config-restore editors --replace-existing`             | Back up and replace editor settings.                                                  |
 | `mac-config-setup-editors all`                              | Request installation/configuration of missing editor extensions.                      |
 | `mac-config-setup-editors all --verify`                     | Check extension installation.                                                         |

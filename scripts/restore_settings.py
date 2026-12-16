@@ -17,6 +17,7 @@ from mac_preferences import Preferences
 
 APPLICATIONS = Path("/Applications")
 POSTSCRIPT_FONT = "MesloLGS-NF-Regular"
+SHIFT_ENTER = "\x1b[13;2u"
 
 
 def terminal_family(source):
@@ -64,8 +65,8 @@ def terminal_keybindings(profiles, default_font=None):
             **profile,
             "keyMapBoundKeys": {
                 **profile.get("keyMapBoundKeys", {}),
-                "$000D": "\x1b[13;2u",  # Shift+Return
-                "$0003": "\x1b[13;2u",  # Shift+keypad Enter
+                "$000D": SHIFT_ENTER,  # Shift+Return
+                "$0003": SHIFT_ENTER,  # Shift+keypad Enter
                 "~F702": "\x1bb",  # Option+Left: previous word
                 "~F703": "\x1bf",  # Option+Right: next word
                 "@F702": "\x01",  # Command+Left: beginning of line
@@ -283,25 +284,25 @@ def seed_editors(source, home, replace=False, dry_run=False, *, editor=None):
                 print(f"Keeping newly created {target}")
 
 
-def check_font_target(home, target):
+def check_settings_target(home, target):
     # macOS itself aliases /var to /private/var, so check only inside home.
     for path in (target, *target.parents):
         if path.is_symlink():
-            raise RuntimeError(
-                f"Refusing to write terminal font through a symlink: {path}"
-            )
+            raise RuntimeError(f"Refusing to write settings through a symlink: {path}")
         if path == home:
             return
-    raise ValueError(f"Font settings outside home: {target}")
+    raise ValueError(f"Settings outside home: {target}")
 
 
-def save_font_settings(home, target, original, content, backup_name, dry_run):
-    print(f"{'Would repair' if dry_run else 'Repairing'} font in {target}")
+def save_settings(
+    home, target, original, content, backup_name, dry_run, *, setting="font"
+):
+    print(f"{'Would repair' if dry_run else 'Repairing'} {setting} in {target}")
     if dry_run:
         return
-    check_font_target(home, target)
+    check_settings_target(home, target)
     if (target.read_bytes() if target.exists() else None) != original:
-        raise RuntimeError(f"File changed during font repair; retry: {target}")
+        raise RuntimeError(f"File changed during {setting} repair; retry: {target}")
     if original is not None:
         backup = backup_path(home, backup_name)
         atomic_write(backup, original)
@@ -309,29 +310,46 @@ def save_font_settings(home, target, original, content, backup_name, dry_run):
     atomic_write(target, content)
 
 
-def restore_editor_fonts(source, home, dry_run=False):
-    """Use VS Code's terminal keys in both distributions, without cloning other settings."""
+def editor_settings_paths(source, home):
     files = json.loads((source / "editor-files.json").read_text())
+    return {
+        "code": home / files["code-settings.json"],
+        "vscodium": home / "Library/Application Support/VSCodium/User/settings.json",
+        "zed": home / files["zed-settings.json"],
+    }
+
+
+def repair_editor_files(targets, repair):
+    """Attempt every editor and profile before reporting any failures."""
     failures = []
-    for editor in ("code", "vscodium", "zed"):
+    for editor, target in targets:
         try:
-            restore_editor_font(source, home, files, editor, dry_run)
+            repair(editor, target)
         except (OSError, ValueError, TypeError, RuntimeError) as error:
-            failures.append((editor, error))
+            failures.append((editor, target, error))
     if len(failures) == 1:
-        raise failures[0][1]
+        raise failures[0][2]
     if failures:
         raise RuntimeError(
-            "\n".join(f"{editor}: {error}" for editor, error in failures)
+            "\n".join(
+                f"{editor}: {target}: {error}" for editor, target, error in failures
+            )
         )
 
 
-def restore_editor_font(source, home, files, editor, dry_run):
+def restore_editor_fonts(source, home, dry_run=False):
+    """Use VS Code's terminal keys in both distributions, without cloning other settings."""
+    repair_editor_files(
+        editor_settings_paths(source, home).items(),
+        lambda editor, target: restore_editor_font(
+            source, home, target, editor, dry_run
+        ),
+    )
+
+
+def restore_editor_font(source, home, target, editor, dry_run):
     name = "zed-settings.json" if editor == "zed" else "code-settings.json"
-    target = home / files[name]
-    if editor == "vscodium":
-        target = home / "Library/Application Support/VSCodium/User/settings.json"
-    check_font_target(home, target)
+    check_settings_target(home, target)
     if not target.exists() and not (
         editor == "vscodium" and (APPLICATIONS / "VSCodium.app").is_dir()
     ):
@@ -368,9 +386,7 @@ def restore_editor_font(source, home, files, editor, dry_run):
             return
         settings["terminal"] = {**terminal, "font_family": font}
     content = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode()
-    save_font_settings(
-        home, target, original, content, f"{editor}-settings.json", dry_run
-    )
+    save_settings(home, target, original, content, f"{editor}-settings.json", dry_run)
 
 
 def restore_android_studio_fonts(source, home, dry_run=False):
@@ -391,7 +407,7 @@ def restore_android_studio_fonts(source, home, dry_run=False):
         / directory
         / "options/terminal-font.xml"
     )
-    check_font_target(home, target)
+    check_settings_target(home, target)
     # The IDE uses an absent version directory to trigger first-launch import.
     if not target.parent.is_dir() or (target.parent.parent / "migrate.config").exists():
         print(f"Deferring terminal font until {directory} finishes initial setup")
@@ -429,7 +445,7 @@ def restore_android_studio_fonts(source, home, dry_run=False):
         return
     option.set("value", family)
     ET.indent(root)
-    save_font_settings(
+    save_settings(
         home,
         target,
         original,
@@ -463,7 +479,7 @@ def restore_xcode_fonts(home, preferences, dry_run=False):
         ):
             raise ValueError(f"Invalid Xcode theme name for {mode}")
         target = folder / name
-        check_font_target(home, target)
+        check_settings_target(home, target)
         if target.is_file():
             original = target.read_bytes()
             theme = plistlib.loads(original)
@@ -497,7 +513,7 @@ def restore_xcode_fonts(home, preferences, dry_run=False):
                 target = (
                     folder / f"MesloLGS NF - {Path(name).stem}{suffix}.xccolortheme"
                 )
-                check_font_target(home, target)
+                check_settings_target(home, target)
                 if not target.exists():
                     break
                 if target.is_file() and target.read_bytes() == content:
@@ -507,7 +523,7 @@ def restore_xcode_fonts(home, preferences, dry_run=False):
             updates[key] = target.name
             if original == content:
                 continue
-        save_font_settings(home, target, original, content, target.name, dry_run)
+        save_settings(home, target, original, content, target.name, dry_run)
     if updates and not dry_run:
         atomic_write(
             backup_path(home, "xcode.plist"),
@@ -574,69 +590,67 @@ def restore_gitkraken_fonts(source, home, dry_run=False):
 
 def restore_editor_keybindings(source, home, dry_run=False):
     """Send the same Shift+Enter sequence in managed editor terminals."""
-    files = json.loads((source / "editor-files.json").read_text())
-    for editor, filename in (("code", "keybindings.json"), ("zed", "keymap.json")):
-        folder = (home / files[f"{editor}-settings.json"]).parent
-        targets = [folder / filename]
-        if editor == "code":
-            targets += [
-                profile / filename
-                for profile in sorted((folder / "profiles").glob("*/"))
-            ]
-        for target in targets:
-            parents = [
-                parent
-                for parent in target.parents
-                if parent == home or home in parent.parents
-            ]
-            if target.is_symlink() or any(parent.is_symlink() for parent in parents):
-                raise RuntimeError(
-                    f"Refusing to write terminal key bindings through a symlink: {target}"
-                )
-            if not target.parent.exists():
-                continue
-            original = target.read_bytes() if target.exists() else None
-            settings = (
-                json5.loads(original.decode(), allow_duplicate_keys=False)
-                if original is not None
-                else []
-            )
-            if not isinstance(settings, list) or not all(
-                isinstance(item, dict) for item in settings
-            ):
-                raise ValueError(
-                    f"Expected an array of key binding objects in {target}"
-                )
-            if editor == "code":
-                binding = {
-                    "key": "shift+enter",
-                    "command": "workbench.action.terminal.sendSequence",
-                    "args": {"text": "\x1b[13;2u"},
-                    "when": "terminalFocus",
-                }
-            else:
-                binding = {
-                    "context": "Terminal",
-                    "bindings": {"shift-enter": ["terminal::SendText", "\x1b[13;2u"]},
-                }
-            # Last matching user rule wins. Preserve all other shortcuts,
-            # including Shift+Enter actions outside terminal focus.
-            if settings and settings[-1] == binding:
-                continue
-            settings = [item for item in settings if item != binding] + [binding]
-            print(
-                f"{'Would repair' if dry_run else 'Repairing'} terminal Shift+Enter in {target}"
-            )
-            if dry_run:
-                continue
-            if original is not None:
-                backup = backup_path(home, f"{editor}-{filename}")
-                atomic_write(backup, original)
-                print(f"Backup: {backup}")
-            atomic_write(
-                target,
-                (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode(),
-            )
+
+    def repair(editor, target):
+        restore_editor_keybinding(home, target, editor, dry_run)
+
+    def repair_profiles(editor, settings):
+        folder = settings.parent
+        if editor == "zed":
+            repair(editor, folder / "keymap.json")
+            return
+        profiles = folder / "profiles"
+        check_settings_target(home, profiles)
+        folders = [folder, *sorted(profiles.glob("*/"))]
+        repair_editor_files(
+            ((editor, path / "keybindings.json") for path in folders), repair
+        )
+
+    repair_editor_files(editor_settings_paths(source, home).items(), repair_profiles)
+
+
+def restore_editor_keybinding(home, target, editor, dry_run):
+    check_settings_target(home, target)
+    if not target.parent.exists() and not (
+        editor == "vscodium" and (APPLICATIONS / "VSCodium.app").is_dir()
+    ):
+        return
+    original = target.read_bytes() if target.exists() else None
+    settings = (
+        json5.loads(original.decode(), allow_duplicate_keys=False)
+        if original is not None
+        else []
+    )
+    if not isinstance(settings, list) or not all(
+        isinstance(item, dict) for item in settings
+    ):
+        raise ValueError(f"Expected an array of key binding objects in {target}")
+    if editor == "zed":
+        binding = {
+            "context": "Terminal",
+            "bindings": {"shift-enter": ["terminal::SendText", SHIFT_ENTER]},
+        }
+    else:
+        binding = {
+            "key": "shift+enter",
+            "command": "workbench.action.terminal.sendSequence",
+            "args": {"text": SHIFT_ENTER},
+            "when": "terminalFocus",
+        }
+    # Last matching user rule wins. Preserve unrelated shortcuts and contexts.
+    if settings and settings[-1] == binding:
+        return
+    settings = [item for item in settings if item != binding] + [binding]
+    content = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode()
+    save_settings(
+        home,
+        target,
+        original,
+        content,
+        f"{editor}-{target.name}",
+        dry_run,
+        setting="terminal Shift+Enter",
+    )
 
 
 def dock_entries(items, applications=Path("/Applications")):

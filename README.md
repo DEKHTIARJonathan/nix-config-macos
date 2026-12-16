@@ -843,17 +843,24 @@ remaining profiles and key bindings are repaired. These repairs run even with
 `terminal --once` and preserve your default profile. Fully quit and reopen
 Terminal to reload saved preferences.
 
-VS Code and Zed also receive terminal-only Shift+Enter bindings on every
-activation, sending the same `ESC [13;2u` sequence. The repair merges into their
-writable keybinding files, including existing VS Code profile directories,
-preserves unrelated shortcuts, and backs up changed files. It skips absent
-editor directories and refuses symlinks and malformed files. JSONC/JSON5
-comments remain in the backups; modified files become JSON.
+VS Code, VSCodium and Zed receive terminal-only Shift+Enter bindings on every
+activation, sending the same `ESC [13;2u` sequence. The repair covers the
+default and existing named profiles of both VS Code and VSCodium. It can create
+VSCodium's keybindings file before first launch when the app is installed. It
+preserves other shortcuts and backs up changed files. A malformed file or
+symlink is left untouched and reported after the other profiles and editors have
+been processed. JSONC/JSON5 comments remain in the backups. Modified files
+become JSON.
 
-GitKraken's installed terminal implementation sends plain Return for both Enter
-and Shift+Enter, and exposes no supported custom terminal keybinding setting.
-Zsh cannot distinguish identical bytes, and Zsh bindings do not control Codex's
-input. Use **Ctrl+J** for a newline in Codex there. For longer prompts,
+**In GitKraken and Kiri, use Ctrl+J for a newline in Codex.** Their embedded
+terminals can send the same carriage return for Enter and Shift+Enter. Codex
+cannot distinguish those keystrokes, and Zsh bindings do not control Codex's
+input. GitKraken's
+[terminal preferences](https://help.gitkraken.com/gitkraken-desktop/terminal/)
+cover appearance and autocomplete but offer no custom terminal key sequence.
+Option+Return is another newline shortcut when the terminal sends `ESC` followed
+by a carriage return. In Android Studio, look for **Send Esc+CR on Shift+Enter**
+under Advanced Settings. For longer prompts,
 [Codex also supports Ctrl+G to open an external editor](https://learn.chatgpt.com/docs/cli-customization).
 There is no native macOS switch that makes Shift+Enter distinct in every
 embedded terminal. The configuration keeps native app behavior rather than
@@ -873,7 +880,7 @@ mac-config-restore editor-fonts            # Repair VS Code/VSCodium/Zed termina
 mac-config-restore android-studio-fonts    # Repair the installed version’s terminal font
 mac-config-restore xcode-fonts             # Repair console fonts in the selected themes
 mac-config-restore gitkraken-fonts         # Optional: repair all existing profiles immediately
-mac-config-restore editor-keybindings      # Repair terminal Shift+Enter in VS Code/Zed
+mac-config-restore editor-keybindings      # Repair terminal Shift+Enter in VS Code/VSCodium/Zed
 mac-config-restore editors --replace-existing  # Back up and replace editor files
 ```
 
