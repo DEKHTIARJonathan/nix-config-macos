@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -29,36 +30,88 @@ xcode-select() {
 }
 sleep() {
     record "sleep $*"
+    if [[ $1 == 2 && ${DELAY:-0} == 1 ]]; then touch "$TEST_ROOT/$determinate_service"; fi
     if [[ ${TOOLS_NEVER_READY:-0} == 0 ]]; then
         touch "$TEST_ROOT/tools-ready"
     fi
 }
+nix_root=$TEST_ROOT/nix
+profiles=$nix_root/profiles
+nix_client=$profiles/default/bin/nix
+nixd=$TEST_ROOT/nixd
+etc=$TEST_ROOT/etc
+daemons=$TEST_ROOT/daemons
+current_system=$TEST_ROOT/current
+local_client=$TEST_ROOT/flox/nix
 command() {
-    if [[ "$*" == '-v nix' && ! -e "$TEST_ROOT/nix-ready" ]]; then
-        return 1
+    if [[ "$*" == '-v nix' ]]; then
+        [[ -n ${SHADOW:-} ]] || return 1
+        echo "$local_client"
+    else
+        builtin command "$@"
     fi
-    builtin command "$@"
 }
-nix() {
-    record "nix $*"
-    if [[ $1 == --version ]]; then return "${NIX_VERSION_STATUS:-0}"; fi
-    return "${NIX_PING_STATUS:-0}"
+type() { echo "nix is $nix_client"; }
+apple() {
+    local signer='Developer ID Installer: Determinate Systems, Inc. (X3JQ4VPJZ6)'
+    if [[ $1 != awk ]]; then record "$*"; fi
+    case "${1##*/} ${2:-}" in
+        'awk '*) shift; awk "$@" ;;
+        'mount ')
+            local disk=disk1
+            if [[ -f $TEST_ROOT/installed ]]; then disk=${NEW_VOLUME:-disk1}; fi
+            printf '/dev/disk0 on / (apfs, local)\n'
+            printf '/dev/%s on %s (%s, local)\n' "$disk" "$nix_root" "${FS:-apfs}" ;;
+        'curl '*)
+            if [[ ${DOWNLOAD_STATUS:-0} != 0 ]]; then return "$DOWNLOAD_STATUS"; fi
+            while [[ $1 != --output ]]; do shift; done
+            echo package > "$2" ;;
+        'spctl '*)
+            printf '%s\n' "${ORIGIN-origin=$signer}"
+            return "${ASSESS_STATUS:-0}" ;;
+        'pkgutil --check-signature')
+            printf '%s\n' "${SIGNATURE-    1. $signer}"
+            return "${SIGNATURE_STATUS:-0}" ;;
+        'pkgutil --file-info') echo "com.floxdev.flox" ;;
+        'pkgutil --pkg-info') [[ $3 == com.floxdev.flox || -f $TEST_ROOT/receipt ]] ;;
+        'launchctl print') [[ -f $TEST_ROOT/${3#system/} ]] ;;
+        *) return 99 ;;
+    esac
 }
-existing_nix_state() { [[ ${NIX_STATE:-0} == 1 ]]; }
-curl() {
-    record "curl $*"
-    if [[ ${DOWNLOAD_STATUS:-0} != 0 ]]; then return "$DOWNLOAD_STATUS"; fi
-    local output=''
-    while [[ $# -gt 0 ]]; do
-        if [[ $1 == --output ]]; then output=$2; break; fi
-        shift
-    done
-    [[ -n $output ]] || return 99
-    cat > "$output" <<'INSTALLER'
-printf 'installer %s\n' "$*" >> "$TEST_ROOT/calls"
-if [ "${INSTALL_STATUS:-0}" != 0 ]; then exit "$INSTALL_STATUS"; fi
-if [ "${INSTALL_NO_NIX:-0}" = 0 ]; then touch "$TEST_ROOT/nix-ready"; fi
-INSTALLER
+as_root() {
+    record "root $*"
+    case "$1" in
+        /usr/bin/mktemp)
+            if [[ $3 == /var/root/nix-macos-setup.* ]]; then
+                mktemp -d "$TEST_ROOT/stage.XXXXXX"
+            else
+                mktemp -d "$TEST_ROOT/system.XXXXXX"
+            fi ;;
+        /usr/bin/tee)
+            cat > "$2"
+            if [[ ${SUBSTITUTE:-0} == 1 ]]; then echo altered > "$2"; fi ;;
+        /usr/sbin/spctl|/usr/sbin/pkgutil)
+            [[ $(cat "${!#}") == package ]] || return 1
+            apple "$@" ;;
+        /bin/rm) [[ $3 == "$TEST_ROOT"/stage.*/Determinate.pkg ]] && rm -f "$3" ;;
+        /bin/rmdir) [[ $2 == "$TEST_ROOT"/stage.* ]] && rmdir "$2" ;;
+        /usr/bin/tar)
+            if [[ ${BACKUP_FAIL:-0} == 1 ]]; then return 62; fi
+            shift; tar "$@" ;;
+        /bin/cp) shift; cp "$@" ;;
+        /usr/bin/cmp) shift; cmp "$@" ;;
+        /usr/sbin/installer)
+            [[ $3 == "$TEST_ROOT"/stage.*/Determinate.pkg && -s $3 ]] || return 66
+            if [[ ${INSTALL_STATUS:-0} != 0 ]]; then return "$INSTALL_STATUS"; fi
+            if [[ ${INSTALL_NO_NIX:-0} == 1 ]]; then return; fi
+            mkdir -p "$profiles/default/bin" "$etc/nix" "$nix_root/store"
+            cp "$TEST_ROOT/client" "$nix_client"
+            rm -f "$etc/nix/nix.conf" "$TEST_ROOT/$upstream_service" "$TEST_ROOT/upstream"
+            touch "$etc/nix/nix.conf" "$TEST_ROOT/installed" "$nixd"
+            chmod +x "$nixd"
+            if [[ ${DELAY:-0} == 0 ]]; then touch "$TEST_ROOT/$determinate_service"; fi ;;
+        *) return 97 ;;
+    esac
 }
 """
 
@@ -68,11 +121,64 @@ class SetupTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        for name in ("tools-ready", "nix-ready"):
-            (self.root / name).touch()
+        (self.root / "tools-ready").touch()
+        self.client = self.root / "nix/profiles/default/bin/nix"
+        self.client.parent.mkdir(parents=True)
+        self.config = self.root / "etc/nix/nix.conf"
+        self.config.parent.mkdir(parents=True)
+        self.config.touch()
+        self.nixd = self.root / "nixd"
+        self.nixd.touch(mode=0o755)
+        self.service = self.root / "systems.determinate.nix-daemon"
+        self.service.touch()
+        self.old_service = self.root / "org.nixos.nix-daemon"
+        self.records = self.root / ".local/state/nix-macos-config/nix-migrations"
+        script = r"""#!/bin/bash
+echo "nix $*" >> "$TEST_ROOT/calls"
+if [[ $1 == --version ]]; then
+    if [[ -e $TEST_ROOT/upstream ]]; then
+        echo "${UPSTREAM_VERSION:-nix (Nix) 2.35.2}"
+    else
+        echo "${VERSION:-nix (Determinate Nix 3.25.0) 2.35.2}"
+    fi
+    exit "${NIX_VERSION_STATUS:-0}"
+fi
+echo "store remote=${NIX_REMOTE:-unset}" >> "$TEST_ROOT/calls"
+echo "Trusted: 0"
+exit "${NIX_PING_STATUS:-0}"
+"""
+        for file in [self.client, self.root / "client"]:
+            file.write_text(script)
+            file.chmod(0o755)
+
+    def fresh(self):
+        shutil.rmtree(self.root / "nix")
+        self.config.unlink()
+        self.config.parent.rmdir()
+        self.service.unlink()
+        self.nixd.unlink()
+
+    def upstream(self):
+        (self.root / "upstream").touch()
+        self.service.rename(self.old_service)
+        self.nixd.unlink()
+        (self.root / "nix/store").mkdir()
+        (self.root / "daemons").mkdir()
+        (self.root / "daemons/org.nixos.nix-daemon.plist").touch()
+        (self.root / "current").symlink_to(self.root / "nix/store")
+        self.config.unlink()
+        managed = self.root / "etc/static/nix/nix.conf"
+        managed.parent.mkdir(parents=True)
+        managed.write_bytes(b"private configuration")
+        self.config.symlink_to(managed)
 
     def run_setup(self, body="main", **variables):
-        env = dict(os.environ, TEST_ROOT=str(self.root), TMPDIR=str(self.root))
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.root),
+            "TEST_ROOT": str(self.root),
+            "TMPDIR": str(self.root),
+        }
         env.update(variables)
         result = subprocess.run(
             [
@@ -106,23 +212,47 @@ class SetupTests(unittest.TestCase):
             self.assert_success(result)
             self.assert_no_install()
             self.assertIn("nix --version", self.calls)
-            self.assertIn(
-                "nix --extra-experimental-features nix-command flakes store ping --store daemon",
-                self.calls,
-            )
+            self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
+            self.assertNotIn("--store", self.calls)
             self.assertIn("Setup complete", result.stdout)
 
+    def test_check_selects_daemon_only_for_probe_and_accepts_untrusted_user(self):
+        result = self.run_setup(
+            "main --check-nix\n[[ $NIX_REMOTE == local ]]", NIX_REMOTE="local"
+        )
+        self.assert_success(result)
+        self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
+        self.assertIn("Trusted: 0", result.stdout)
+        self.assert_no_install()
+
     def test_missing_nix_is_downloaded_installed_and_verified(self):
-        (self.root / "nix-ready").unlink()
+        self.fresh()
         result = self.run_setup()
         self.assert_success(result)
-        self.assertIn("https://nixos.org/nix/install", self.calls)
-        self.assertIn("installer --daemon", self.calls)
+        self.assertIn(
+            "https://install.determinate.systems/determinate-pkg/stable/Universal",
+            self.calls,
+        )
+        self.assertIn("installer -pkg", self.calls)
+        self.assertLess(
+            self.calls.index("root /usr/sbin/pkgutil --check-signature"),
+            self.calls.index("installer -pkg"),
+        )
         self.assertIn("nix --version", self.calls)
+        self.assertEqual(list(self.root.glob("nix-macos-setup.*")), [])
+        self.assertEqual(list(self.root.glob("stage.*")), [])
+
+    def test_download_substitution_fails_recheck_in_private_staging(self):
+        self.fresh()
+        result = self.run_setup(SUBSTITUTE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("root /usr/sbin/spctl", self.calls)
+        self.assertNotIn("installer -pkg", self.calls)
+        self.assertEqual(list(self.root.glob("stage.*")), [])
         self.assertEqual(list(self.root.glob("nix-macos-setup.*")), [])
 
     def test_download_failure_never_executes_installer(self):
-        (self.root / "nix-ready").unlink()
+        self.fresh()
         result = self.run_setup(DOWNLOAD_STATUS="22")
         self.assertEqual(result.returncode, 22, result.stderr)
         self.assertNotIn("installer ", self.calls)
@@ -130,23 +260,33 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob("nix-macos-setup.*")), [])
 
     def test_installer_failure_cleans_up_and_propagates(self):
-        (self.root / "nix-ready").unlink()
+        self.fresh()
         result = self.run_setup(INSTALL_STATUS="42")
         self.assertEqual(result.returncode, 42, result.stderr)
         self.assertNotIn("nix --version", self.calls)
         self.assertEqual(list(self.root.glob("nix-macos-setup.*")), [])
+        self.assertEqual(list(self.root.glob("stage.*")), [])
 
     def test_installer_success_without_executable_is_failure(self):
-        (self.root / "nix-ready").unlink()
+        self.fresh()
         result = self.run_setup(INSTALL_NO_NIX="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("nix is unavailable", result.stderr)
+        self.assertIn("Missing", result.stderr)
 
     def test_partial_installation_is_not_overwritten(self):
-        (self.root / "nix-ready").unlink()
-        result = self.run_setup(NIX_STATE="1")
+        self.fresh()
+        (self.root / "nix").mkdir()
+        (self.root / "nix/receipt.json").touch()
+        result = self.run_setup()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("setup will not reinstall", result.stderr)
+        self.assertIn("Setup will not reinstall", result.stderr)
+        self.assert_no_install()
+
+    def test_bare_mount_point_stops_fresh_install(self):
+        self.fresh()
+        (self.root / "nix").mkdir()
+        result = self.run_setup()
+        self.assertNotEqual(result.returncode, 0)
         self.assert_no_install()
 
     def test_broken_existing_nix_or_daemon_is_not_reinstalled(self):
@@ -196,16 +336,155 @@ class SetupTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.calls, "")
 
-    def test_path_fallbacks_preserve_existing_precedence(self):
-        result = self.run_setup(r"""
-original_path=$PATH
-ensure_developer_tools() { :; }
-ensure_nix() {
-    [[ $PATH == "$original_path:/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin" ]]
-}
-main
-""")
+    def test_upstream_requires_explicit_migration(self):
+        self.upstream()
+        for body in ("main", "main --check-nix"):
+            result = self.run_setup(body, UPSTREAM_VERSION="nix 2.31.2")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("make migrate-nix", result.stderr)
+            self.assert_no_install()
+            self.assertFalse(self.records.exists())
+
+    def test_upstream_without_nix_darwin_can_migrate(self):
+        self.upstream()
+        (self.root / "current").unlink()
+        self.config.unlink()
+        self.config.write_bytes(b"upstream settings")
+        result = self.run_setup("main --migrate-nix")
         self.assert_success(result)
+        self.assertIn(
+            "nix --extra-experimental-features nix-command store info\nstore remote=daemon\n",
+            self.calls,
+        )
+        self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
+        self.assertNotIn("--store", self.calls)
+        self.assertIn("installer -pkg", self.calls)
+        self.assertNotIn("darwin-rebuild", self.calls)
+        self.assertFalse((self.root / "current").exists())
+
+    def test_unknown_configuration_symlink_is_preserved(self):
+        self.upstream()
+        self.config.unlink()
+        custom = self.root / "other"
+        custom.write_text("keep")
+        self.config.symlink_to(custom)
+        result = self.run_setup("main --migrate-nix")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.config.readlink(), custom)
+        self.assertEqual(custom.read_text(), "keep")
+        self.assert_no_install()
+
+    def test_upstream_daemon_failure_stops_before_backup(self):
+        self.upstream()
+        result = self.run_setup("main --migrate-nix", NIX_PING_STATUS="7")
+        self.assertEqual(result.returncode, 7)
+        self.assertFalse(self.records.exists())
+        self.assert_no_install()
+
+    def test_non_apfs_volume_stops_before_backup(self):
+        self.upstream()
+        result = self.run_setup("main --migrate-nix", FS="hfs")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("APFS volume", result.stderr)
+        self.assertFalse(self.records.exists())
+        self.assert_no_install()
+
+    def test_migration_preserves_links_and_bytes_and_rerun_is_read_only(self):
+        self.upstream()
+        dotfile = self.root / ".zshrc"
+        dotfile.write_bytes(b"custom\xff")
+        result = self.run_setup("main --migrate-nix", SHADOW="1")
+        self.assert_success(result)
+        self.assertIn("Flox detected", result.stderr)
+        self.assertIn("PATH selects", result.stderr)
+        self.assertNotIn("private configuration", result.stdout + result.stderr)
+        (backup,) = self.records.iterdir()
+        (system,) = self.root.glob("system.*")
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((backup / ".zshrc").read_bytes(), dotfile.read_bytes())
+        self.assertEqual((system / "nix.conf").read_bytes(), b"private configuration")
+        self.assertIn(str(system), (backup / "manifest").read_text())
+        self.assertLess(self.calls.index("tar -tf"), self.calls.index("curl "))
+        self.assertNotIn("darwin-rebuild", self.calls)
+        (self.root / "calls").unlink()
+        self.assert_success(self.run_setup("main --migrate-nix"))
+        self.assert_no_install()
+        self.assertNotIn("root ", self.calls)
+        self.assertEqual(list(self.records.iterdir()), [backup])
+
+    def test_migration_failure_preserves_existing_backups_and_retries(self):
+        self.upstream()
+        for key, code in (("BACKUP_FAIL", 62), ("INSTALL_STATUS", 130)):
+            result = self.run_setup(
+                "main --migrate-nix", **{key: "1" if code == 62 else "130"}
+            )
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertTrue(self.config.is_symlink())
+            if code == 62:
+                self.assert_no_install()
+        self.assert_success(self.run_setup("main --migrate-nix"))
+        self.assertEqual(len(list(self.records.iterdir())), 3)
+
+    def test_refuses_changed_volume_after_migration(self):
+        self.upstream()
+        result = self.run_setup("main --migrate-nix", NEW_VOLUME="disk2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("mount changed", result.stderr)
+
+    def test_fresh_or_mixed_installation_cannot_be_migrated(self):
+        self.upstream()
+        (self.root / "receipt").touch()
+        self.assertNotEqual(self.run_setup("main --migrate-nix").returncode, 0)
+        self.client.unlink()
+        self.assertNotEqual(self.run_setup("main --migrate-nix").returncode, 0)
+        self.assertFalse(self.records.exists())
+        self.assert_no_install()
+
+    def test_checks_require_both_client_and_exclusive_service(self):
+        for version in ("unexpected", "nix (Nix) 2.34.8"):
+            result = self.run_setup("main --check-nix", VERSION=version)
+            self.assertNotEqual(result.returncode, 0)
+        self.old_service.touch()
+        result = self.run_setup("main --check-nix")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Both upstream and Determinate", result.stderr)
+        self.old_service.unlink()
+        self.service.unlink()
+        self.assertNotEqual(self.run_setup("main --check-nix").returncode, 0)
+        self.assertNotIn("xcrun", self.calls)
+        self.assert_no_install()
+
+    def test_bad_signing_identity_or_assessment_cannot_reach_sudo(self):
+        self.fresh()
+        origin = "origin=Developer ID Installer: Example (X3JQ4VPJZ6)"
+        for variables in (
+            {"ORIGIN": ""},
+            {"ORIGIN": origin + "\n" + origin},
+            {"ORIGIN": origin.replace("X3JQ4VPJZ6", "UNEXPECTED")},
+            {"SIGNATURE": "1. Developer ID Installer: Example (WRONG)"},
+            {"SIGNATURE_STATUS": "1"},
+            {"ASSESS_STATUS": "1"},
+        ):
+            with self.subTest(variables=variables):
+                result = self.run_setup(**variables)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("root ", self.calls)
+                self.assertEqual(list(self.root.glob("nix-macos-setup.*")), [])
+
+    def test_startup_delay_and_timeout(self):
+        self.fresh()
+        self.assert_success(self.run_setup(DELAY="1"))
+        self.assertEqual(self.calls.count("sleep 2"), 1)
+        self.fresh()
+        result = self.run_setup(DELAY="timeout")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls.count("sleep 2"), 16)
+
+    def test_installer_leaving_upstream_client_is_failure(self):
+        self.fresh()
+        result = self.run_setup(VERSION="nix (Nix) 2.35.2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Setup complete", result.stdout)
 
 
 if __name__ == "__main__":

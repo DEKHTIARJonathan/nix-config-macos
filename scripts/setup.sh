@@ -38,52 +38,26 @@ ensure_developer_tools() {
     fail 'Command Line Tools are still unavailable. Finish their installation, then rerun setup.'
 }
 
-existing_nix_state() {
-    [[ -e /nix/store || -e /etc/nix/nix.conf || -L /etc/nix/nix.conf ||
-        -e /nix/receipt.json ]]
-}
-
-download_and_install_nix() (
-    # Finish the download before executing it, and always remove the temporary
-    # script. The upstream multi-user installer prompts for sudo as needed.
-    # Keep this subshell-scoped, not function-local: Bash 3.2 unwinds locals
-    # before an EXIT trap on failure.
-    setup_tmp=$(mktemp -d "${TMPDIR:-/tmp}/nix-macos-setup.XXXXXX")
-    trap 'rm -rf "$setup_tmp"' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    curl --fail --show-error --silent --location --retry 3 \
-        --proto '=https' --proto-redir '=https' \
-        --output "$setup_tmp/install-nix" https://nixos.org/nix/install
-    /bin/bash "$setup_tmp/install-nix" --daemon
-)
-
-ensure_nix() {
-    if command -v nix >/dev/null 2>&1; then
-        printf 'Using the existing Nix installation.\n'
-    else
-        if existing_nix_state; then
-            fail 'Found an existing Nix store/configuration but no nix executable. Repair its PATH or installation before retrying; setup will not reinstall over it.'
-        fi
-        printf 'Installing upstream Nix (multi-user daemon)...\n'
-        download_and_install_nix
-        hash -r
-    fi
-
-    command -v nix >/dev/null 2>&1 || fail 'The installer finished but nix is unavailable. Check the installer output before retrying.'
-    nix --version
-    # Use explicit features so existing user/root configuration stays intact.
-    # Pinging the daemon checks access without fetching flake inputs or apps.
-    nix --extra-experimental-features 'nix-command flakes' store ping --store daemon
-}
+source "$(dirname "${BASH_SOURCE[0]}")/determinate.sh"
 
 main() {
     [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] ||
         fail 'Run setup in a native Apple Silicon macOS terminal (not under Rosetta).'
+    [[ $# -le 1 ]] || fail 'Expected at most one operation.'
+    case ${1:-} in
+        --check-nix) check_nix; return ;;
+        --migrate-nix|'') ;;
+        *) fail 'Usage: setup.sh [--check-nix | --migrate-nix]' ;;
+    esac
     [[ $(id -u) != 0 ]] || fail 'Run setup as your normal user, without sudo; installers request elevation when needed.'
 
-    # Append fallbacks so an existing installation or project PATH still wins.
-    export PATH="$PATH:/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin"
+    if [[ ${1:-} == --migrate-nix ]]; then
+        developer_tools_ready || fail 'Repair the Apple developer tools before migration.'
+        migrate_nix
+        printf 'Check with make check-nix, then run make test-nix, make build and make install for your profile.\n'
+        return
+    fi
+
     ensure_developer_tools
     ensure_nix
     printf '\nSetup complete. Review host.nix and settings/git.json, then run make build or make install.\n'

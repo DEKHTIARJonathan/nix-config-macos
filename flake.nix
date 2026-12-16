@@ -2,6 +2,9 @@
   description = "Apple Silicon macOS utilities and applications, managed with nix-darwin";
 
   inputs = {
+    # Keep Determinate's own dependency pins for its published artifacts.
+    determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
+
     # Matching stable release branches keep nixpkgs and nix-darwin compatible.
     # The Darwin branch includes macOS build fixes.
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
@@ -28,6 +31,8 @@
   outputs =
     {
       self,
+      determinate,
+      nixpkgs,
       nix-darwin,
       nix-homebrew,
       home-manager,
@@ -38,10 +43,12 @@
       appPackages = import ./pkgs/macos-apps.nix { pkgs = self.darwinConfigurations.mac.pkgs; };
       sharedModules = [
         ./darwin-host.nix
+        determinate.darwinModules.default
         home-manager.darwinModules.home-manager
         nix-homebrew.darwinModules.nix-homebrew
         ./xcode.nix
         {
+          determinateNix.registry.nixpkgs.flake = nixpkgs;
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
@@ -156,6 +163,25 @@
             }
           );
         in
+        # Check the effective configuration, including the dedicated runner.
+        assert pkgs.lib.all (
+          system:
+          let
+            cfg = system.config;
+            etc = cfg.environment.etc;
+            pre = cfg.system.activationScripts.preActivation.text;
+          in
+          cfg.determinateNix.enable
+          && !cfg.nix.enable
+          && !(cfg.launchd.daemons ? nix-daemon)
+          && !(etc ? "nix/nix.conf")
+          && etc ? "nix/nix.custom.conf"
+          && cfg.determinateNix.registry.nixpkgs.to.path == nixpkgs.outPath
+          && pkgs.lib.hasPrefix "nixpkgs=flake:nixpkgs:" cfg.environment.variables.NIX_PATH
+          && pkgs.lib.hasPrefix "/nix/var/nix/profiles/default/bin:" cfg.environment.systemPath
+          && cfg.system.activationScripts.nix-daemon.text == ""
+          && pkgs.lib.hasPrefix "/bin/bash ${./scripts}/setup.sh --check-nix" pre
+        ) (builtins.attrValues self.darwinConfigurations);
         # Drivers can stage a PKG without an app; automatic installers still
         # require one, and optional packages must stay out of system packages.
         assert manualPkg.appName == null && manualPkg.installPhase == pkgApp.installPhase;
@@ -167,6 +193,7 @@
           {
             nativeBuildInputs = [
               pkgs._7zz
+              pkgs.gnumake
               pkgs.undmg
               python
             ];
@@ -191,6 +218,7 @@
             DEBLOAT_USERNAME = host.username;
           }
           ''
+            cp ${./Makefile} Makefile
             cp -R ${./scripts} scripts
             cp -R ${./settings} settings
             cp -R ${./tests} tests

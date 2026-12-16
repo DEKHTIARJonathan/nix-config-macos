@@ -6,13 +6,6 @@
   # Apple Silicon only. Keep this value when adapting to another Mac.
   system = "aarch64-darwin";
 
-  # true: nix-darwin manages upstream Nix and its daemon/configuration.
-  # false: your existing Nix installation remains externally managed.
-  # Set false if you installed Determinate Nix; that distribution manages
-  # its own daemon. The installer and the Nix distribution are distinct:
-  # an upstream Nix installation can use true regardless of its installer.
-  manageNix = true;
-
   # Compatibility defaults for a NEW nix-darwin installation.
   # Keep this value when updating packages. It is not a package version.
   # If adapting an existing nix-darwin configuration, preserve its value.

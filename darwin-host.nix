@@ -22,15 +22,32 @@
   # This is not a request to create a new macOS account.
   users.users.${host.username}.home = host.homeDirectory or "/Users/${host.username}";
 
-  # Set false in host.nix for an externally managed Nix distribution.
-  nix.enable = host.manageNix;
-  nix.settings = lib.mkIf host.manageNix {
-    # Required by the `nix` commands and flake-based configuration here.
-    experimental-features = [
-      "flakes"
-      "nix-command"
-    ];
+  # Determinate.pkg owns Nix, Nixd and nix.conf. The module disables nix.enable.
+  determinateNix = {
+    enable = true;
+    # Avoid pulling a second Nixd package into builds just for completions.
+    shellCompletions.enable = false;
   };
+
+  # Keep the previous pinned lookup ahead of the legacy channel fallback.
+  environment.variables.NIX_PATH = [
+    "nixpkgs=flake:nixpkgs"
+    "/nix/var/nix/profiles/per-user/root/channels"
+  ];
+
+  # darwin-rebuild constructs its own PATH. On the first switch the old
+  # /run/current-system still provides upstream nix and nix-env.
+  environment.systemPath = lib.mkBefore [ "/nix/var/nix/profiles/default/bin" ];
+
+  # Run before Rosetta, /etc migration and all other activation writes.
+  system.activationScripts.preActivation.text = lib.mkBefore ''
+    /bin/bash ${./scripts}/setup.sh --check-nix || exit 1
+  '';
+
+  # nix-darwin 26.05 modules/nix/default.nix (handleUnmanaged) can reload
+  # org.nixos.nix-daemon from the old default profile on the first switch.
+  # Keep normal launchd cleanup, but never restore that competing service.
+  system.activationScripts.nix-daemon.text = lib.mkForce "";
 
   # Homebrew installation management. It remains available for future
   # macOS applications that are missing or unsuitable in nixpkgs.

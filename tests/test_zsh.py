@@ -64,7 +64,14 @@ class ZshTests(unittest.TestCase):
                         .replace("$USER", "test-user")
                         .split(":")
                     )
-                    paths = [replacements.get(path, path) for path in paths]
+                    # Keep the generated ordering, but never select adb or
+                    # sqlite3 from the builder's live profiles and system PATH.
+                    paths = [
+                        replacements.get(path, path)
+                        if path in replacements or path.startswith(directory + "/")
+                        else str(home / "unused" / str(index))
+                        for index, path in enumerate(paths)
+                    ]
                     if selection == "project":
                         paths.insert(0, str(project))
                     result = subprocess.run(

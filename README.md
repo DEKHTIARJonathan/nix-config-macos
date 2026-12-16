@@ -7,24 +7,24 @@ everyday tools remain available without entering a development shell.
 
 ## Files
 
-| File                    | Purpose                                                               |
-| ----------------------- | --------------------------------------------------------------------- |
-| `host.nix`              | Account, Apple Silicon platform, Nix ownership, compatibility version |
-| `flake.nix`             | Flake inputs and named macOS configurations                           |
-| `darwin-host.nix`       | Shared host identity and Nix daemon configuration                     |
-| `github-runner.nix`     | Native Apple Silicon GitHub Actions host dependencies                 |
-| `configuration.nix`     | Persistent packages, shell integration, Homebrew management           |
-| `home.nix`              | Home Manager: Zsh, Git, writable settings seeding, restore commands   |
-| `desktop.nix`           | Captured appearance, locale, Dock, and trackpad preferences           |
-| `settings/`             | Live Mac settings snapshot, profiles, and extension inventories       |
-| `scripts/`              | User settings restoration, editor setup, developer-tools verification |
-| `android.nix`           | Native Nix Android tools and Java runtime                             |
-| `mac-apps.nix`          | Shared inventory: app URLs, hashes, formats, and exceptions           |
-| `app-installation.nix`  | Installs missing native app bundles and PKG products                  |
-| `pkgs/mk-macos-app.nix` | Shared DMG/ZIP app and embedded PKG builder                           |
-| `pkgs/app-sources.nix`  | Fixed-output downloads from the inventory                             |
-| `pkgs/macos-apps.nix`   | Enabled Apple Silicon app packages                                    |
-| `flake.lock`            | Generated on your Mac; exact input revisions                          |
+| File                    | Purpose                                                             |
+| ----------------------- | ------------------------------------------------------------------- |
+| `host.nix`              | Account, Apple Silicon platform, compatibility version              |
+| `flake.nix`             | Flake inputs and named macOS configurations                         |
+| `darwin-host.nix`       | Shared host identity and Determinate integration                    |
+| `github-runner.nix`     | Native Apple Silicon GitHub Actions host dependencies               |
+| `configuration.nix`     | Persistent packages, shell integration, Homebrew management         |
+| `home.nix`              | Home Manager: Zsh, Git, writable settings seeding, restore commands |
+| `desktop.nix`           | Captured appearance, locale, Dock, and trackpad preferences         |
+| `settings/`             | Live Mac settings snapshot, profiles, and extension inventories     |
+| `scripts/`              | Nix bootstrap, migration, settings, editor and tool checks          |
+| `android.nix`           | Native Nix Android tools and Java runtime                           |
+| `mac-apps.nix`          | Shared inventory: app URLs, hashes, formats, and exceptions         |
+| `app-installation.nix`  | Installs missing native app bundles and PKG products                |
+| `pkgs/mk-macos-app.nix` | Shared DMG/ZIP app and embedded PKG builder                         |
+| `pkgs/app-sources.nix`  | Fixed-output downloads from the inventory                           |
+| `pkgs/macos-apps.nix`   | Enabled Apple Silicon app packages                                  |
+| `flake.lock`            | Generated on your Mac; exact input revisions                        |
 
 Your original 23 package entries have native Nix representations. Chrome,
 Firefox, Brave, Raycast, and the personal environment described below are also
@@ -40,7 +40,9 @@ the native SDKs. The GitHub CLI supports release uploads. Each workflow selects
 its own Rust, Python and JavaScript tools. The profile also installs Mole, The
 Unarchiver and Zed.
 
-From this checkout, with the existing service account configured in `host.nix`:
+Configure the existing service account in `host.nix`. For an upstream Nix
+runner, pause jobs and [migrate in place](#migrate-upstream-nix-in-place) first.
+On a new runner, run the following from this checkout.
 
 ```sh
 make setup
@@ -51,8 +53,9 @@ On macOS 15.5 or later, the runner profile grants all apps local network access
 to `192.168.0.0/16` on Ethernet and Wi-Fi. Restart the Mac after first applying
 this exception so macOS loads it.
 
-The scheduler's worker installer captures PATH for each LaunchAgent. Include
-`/run/current-system/sw/bin` ahead of `/usr/bin` when installing it. A profile
+The scheduler's worker installer captures PATH for each LaunchAgent. Put
+`/nix/var/nix/profiles/default/bin` first for Nix, then
+`/run/current-system/sw/bin` ahead of `/usr/bin` for the other tools. A profile
 switch updates the tools behind that stable path. Use the scheduler's idle
 worker update procedure if an existing LaunchAgent needs a new PATH.
 [Worker installation and updates](https://github.com/OpenSpeleo/ci-configuration/blob/master/docs/START.md)
@@ -71,7 +74,7 @@ while that runner is idle.
 
 ```sh
 ./svc.sh stop
-printf '%s\n' "$HOME/.cargo/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin" > .path.new && mv .path.new .path
+printf '%s\n' "$HOME/.cargo/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin" > .path.new && mv .path.new .path
 ./svc.sh start
 ```
 
@@ -82,20 +85,37 @@ account. On a switch from a desktop profile, Home Manager removes its previous
 
 ## Bootstrap prerequisites
 
-From the repository root, run as your normal macOS user:
+Use **Determinate Nix** for all three profiles. The
+[official Darwin module](https://docs.determinate.systems/guides/nix-darwin/)
+disables nix-darwin's own Nix management. The separately installed macOS package
+supplies Nix and Determinate Nixd.
+
+| Starting point                                      | First step                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------- |
+| Fresh Apple Silicon Mac                             | Run `make setup` as your normal user with administrator access.         |
+| Working Determinate installation                    | Run `make setup` to check prerequisites without upgrading.              |
+| Upstream multi-user Nix, with or without nix-darwin | Follow [Migrate upstream Nix in place](#migrate-upstream-nix-in-place). |
+| Incomplete installation or multiple active daemons  | Stop and use [Migration troubleshooting](#migration-troubleshooting).   |
+
+Run from the repository root. Review the existing account in `host.nix` and your
+identity in `settings/git.json` before building. Stop if any step fails.
 
 ```sh
 make setup
+make check-nix
+make build
+make install
 ```
 
-This prepares an Apple Silicon Mac for `make build` and `make install`. It
-checks Apple Command Line Tools (Git, Make, clang, and the macOS SDK), opens
-Apple's installer if they are missing, and waits for you to complete its dialog.
-It then installs
-[upstream Nix](https://nix.dev/manual/nix/stable/installation/installing-binary.html)
-with its multi-user daemon if Nix is absent, and checks daemon access. The Nix
-installer may ask for confirmation and your administrator password. Working
-installations are reused; broken or partial installations stop setup for repair.
+Setup checks Git, Make, clang, and the macOS SDK. A fresh installation uses
+[Determinate.pkg](https://install.determinate.systems/determinate-pkg/stable/Universal).
+Setup checks Gatekeeper's assessment and the package's signing certificate
+against Determinate's Apple team ID `X3JQ4VPJZ6`. It then uses sudo to stage a
+private root-owned copy and repeats both checks on that copy immediately before
+installation. Both setup and migration use the
+[official deployment endpoint and signing identity](https://docs.determinate.systems/guides/mdm/).
+Neither operation disables Gatekeeper. Open a new Terminal window after
+installation.
 
 On a pristine Mac where Apple's `make` launcher cannot run yet, use
 `/bin/bash scripts/setup.sh` from this checkout instead. This is the same setup
@@ -111,12 +131,14 @@ needed through the existing configuration. All three profiles install full Xcode
 and complete first-launch setup. Editor extension setup remains separate. Setup
 does not build the flake, update `flake.lock`, or activate settings.
 
-The Makefile finds Nix in its standard profile paths immediately after setup and
-passes `nix-command`/`flakes` flags explicitly, including to the progress
-monitor's build. It does not rewrite Nix configuration or shell dotfiles to
-enable those features. The upstream installer performs its own shell
-initialization; open a new terminal before using bare `nix` commands if Nix is
-not yet on your PATH.
+The Makefile uses the verified client in `/nix/var/nix/profiles/default/bin` for
+its Nix commands and the progress monitor's child build. It keeps explicit
+feature flags for compatibility. Determinate Nix has
+[stable flakes and CLI commands](https://manual.determinate.systems/release-notes-determinate/changes.html).
+Seeing only `provenance` in `nix config show experimental-features` is fine.
+Leave existing personal configuration intact. No manual feature edits are
+required. Run `make check-nix` for a read-only client, service, and daemon check
+without evaluating the flake.
 
 ## Lightweight app profile
 
@@ -139,34 +161,41 @@ available for explicit builds.
 `make build` and `make install` still select the full `mac` configuration. The
 shared recipes also accept `PROFILE=lightweight`.
 
-## Migration on this Mac, in order
+## Migrate upstream Nix in place
 
-Run these steps yourself in Terminal. Preparing this configuration has not
-activated nix-darwin or removed any existing applications. Keep existing apps
-and Homebrew until you have verified their replacements.
+[Determinate's macOS migration procedure](https://docs.determinate.systems/guides/migrating-from-upstream-nix/)
+uses the package directly. It is designed to
+[keep the existing store and profiles](https://docs.determinate.systems/troubleshooting/nix-disappeared-from-macos/).
+**Do not uninstall Nix first.** A Mac running upstream Nix can migrate without
+ever having activated nix-darwin. The previous Darwin generation checks apply
+only when one exists.
 
-At the migration check on 2026-10-04, this Mac already had upstream Nix 2.31.2
-at `/usr/local/bin/nix`, Homebrew at `/opt/homebrew/bin/brew`, and flakes
-enabled in Jonathan's user Nix configuration. `darwin-rebuild` was not yet on
-PATH. There is no need to reinstall Nix on this Mac.
+### 1. Inspect the target Mac
 
-### 1. Check the host and record existing installations
+Finish active builds, pause scheduled jobs, and make a current system backup.
+Run these checks on the Mac you intend to migrate. Keep the terminal open until
+you verify the new installation.
 
-```bash
-cd /Users/jonathan/git_projects/nix-macos-config
+```sh
 id -un
 uname -m
+type -a nix
 nix --version
-cat host.nix
+/nix/var/nix/profiles/default/bin/nix --version
+NIX_REMOTE=daemon nix --extra-experimental-features nix-command store info
+ls -ld /nix/store /etc/nix/nix.conf
+diskutil info /nix
+pkgutil --file-info /usr/local/bin/nix
 ```
 
-The current `host.nix` is set to `username = "jonathan"`,
-`system = "aarch64-darwin"`, `manageNix = true`, and `stateVersion = 7`. Keep
-those values for this Mac. `manageNix = true` lets nix-darwin manage upstream
-Nix, its daemon, and its system configuration when you activate.
+A missing optional `/usr/local/bin/nix` is fine. If the client belongs to
+`com.floxdev.flox`, preserve Flox and its shared store. A Flox uninstaller can
+remove Nix and the store. Do not use it to resolve a PATH conflict. A receipt in
+`/nix` tells you about the installer. Identify the distribution from the default
+client's version output.
 
-Record Homebrew packages/services and preserve shell configuration before
-activation. This records your setup; it is not a backup of application data:
+Optionally record existing Homebrew packages and services if Brew is installed.
+These records do not include application data.
 
 ```bash
 migration_backup=$(mktemp -d "$HOME/nix-migration-backup.XXXXXX")
@@ -185,58 +214,54 @@ The backup directory is private and outside this repository. Keep it while
 migrating. The Brewfile records installed items; it does not pin their old
 versions for an exact restore.
 
-### 2. Prepare prerequisites and optionally enable flakes by default
+### 2. Convert the existing installation
 
-Run `make setup` as described above. The Makefile supplies feature flags, so the
-manual configuration below is only needed for bare `nix` commands before the
-first activation.
+Run as your normal account. This is the only repository command that converts
+upstream Nix.
 
-Flakes and `nix-command` are already enabled for Jonathan. The following block
-also works when setting up another user: it preserves existing settings and adds
-the feature line only if that exact line is absent.
-
-```bash
-nix_user_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/nix"
-mkdir -p "$nix_user_config_dir"
-if ! /usr/bin/grep -Fqx 'extra-experimental-features = nix-command flakes' \
-  "$nix_user_config_dir/nix.conf" 2>/dev/null; then
-  printf '\nextra-experimental-features = nix-command flakes\n' \
-    >> "$nix_user_config_dir/nix.conf"
-fi
-nix config show experimental-features
+```sh
+make migrate-nix
 ```
 
-The output must contain both `flakes` and `nix-command`; additional features are
-fine. Nix reads this file on each invocation, so no shell restart or daemon
-restart is needed for this user setting. These commands use Nix's default user
-config location; if you deliberately set `NIX_USER_CONF_FILES`, edit the file
-named by that override instead. See the
-[Nix configuration-file reference](https://nix.dev/manual/nix/2.31/command-ref/conf-file.html).
+The command requires working developer tools, a functioning upstream multi-user
+daemon, a standard default profile, and an APFS volume at `/nix`. It records the
+volume, default client version, alternate client locations, receipts and profile
+links without running other clients. It backs up user and system configuration,
+verifies the signed package, installs it in place, then checks the new service,
+store mount and any existing Darwin generation. It stops before building or
+activating. Repeating it with a healthy Determinate installation only verifies
+the installation.
 
-User settings do not configure root's `sudo nix`. The first activation below
-therefore still supplies explicit feature flags. After activation,
-`configuration.nix` enables both features system-wide through
-`nix.settings.experimental-features`. Keep that declaration; do not manually
-edit nix-darwin's generated `/etc/nix/nix.conf`.
+Keep the printed backup paths private. Each attempt has a new directory in
+`~/.local/state/nix-macos-config/nix-migrations/` with a manifest and user
+configuration. The manifest points to a separate root-only
+`/var/root/nix-migration.*` directory containing `system.tar` and resolved
+copies of linked settings. The archive preserves the original links. These
+records cannot reconstruct a deleted store. If you use nonstandard
+`NIX_USER_CONF_FILES`, back those files up separately before migration.
+
+If any step fails, stop and follow
+[Migration troubleshooting](#migration-troubleshooting). After success, keep
+using Make for the first switch. An older shell or Darwin generation may still
+expose an upstream executable.
 
 ### 3. Build using the existing lock, without activating
 
 ```bash
-cd /Users/jonathan/git_projects/nix-macos-config
-nix flake metadata --no-update-lock-file
+make check-nix
+make test-nix
 make build
 ```
 
-Stop here if either command fails. The build prepares the complete system and
-creates `result`; it does not activate it, change macOS settings, or migrate
-Homebrew. The full build already passed during review; repeating it normally
-reuses the Nix store. Keep the existing `flake.lock`. Do not run
-`nix flake update` as part of the initial migration.
+Stop on any failure. The build prepares the full system in `result` without
+activation. Use `make build-light` or `make build PROFILE=github-runner` for
+those profiles and select the same profile at installation. Keep `flake.lock`
+unchanged throughout migration.
 
 Git-backed flakes exclude untracked files. Add new configuration files to Git
 before building; edits to already tracked files need no commit to take effect.
 
-### 4. Activate nix-darwin for the first time
+### 4. Activate the selected profile
 
 To build and activate the configuration, run:
 
@@ -250,7 +275,7 @@ make install
 switch step re-evaluates the locked flake and normally reuses the completed
 build. If the build fails, activation does not run. This is the step that
 changes the system. Activation configures shell initialization, installs the
-persistent Nix package profile, manages the Nix daemon, adopts existing native
+persistent package profile, leaves Nixd in charge of Nix, adopts existing native
 Homebrew, and installs missing app bundles in `/Applications`. Existing apps are
 preserved, including versions installed by their own updaters. It also activates
 Home Manager, applies desktop preferences, and performs the first-time personal
@@ -288,11 +313,21 @@ app copies.
 ### 5. Open a new terminal and verify the replacements
 
 ```bash
-cd /Users/jonathan/git_projects/nix-macos-config
-command -v darwin-rebuild
-nix config show experimental-features
-sudo nix config show experimental-features
-type -a nix git node rg rustup adb sdkmanager brew
+make check-nix
+type -a nix nix-env determinate-nixd darwin-rebuild
+nix --version
+sudo nix --version
+NIX_REMOTE=daemon nix store info
+launchctl print system/systems.determinate.nix-daemon
+nix registry list
+nix-instantiate --find-file nixpkgs
+nix flake metadata --no-update-lock-file
+```
+
+For either desktop profile, also verify the personal tools.
+
+```sh
+type -a git node rg rustup adb sdkmanager brew
 git --version
 node --version
 adb version
@@ -303,12 +338,28 @@ brew services list
 open '/Applications'
 ```
 
-Both feature checks should include `flakes` and `nix-command` without extra
-flags. Most Nix CLI tools should resolve through `/run/current-system/sw/bin`;
-their Brew counterparts may still appear later in `type -a`. If a Brew version
-wins, inspect `.zprofile` and `.zshrc` for later `brew shellenv` calls, PATH
-assignments, aliases, or version-manager initialization. Keep Nix's system
-profile before duplicate Brew commands when you want the Nix versions to run.
+Both client versions should identify Determinate Nix. Expect a responsive
+daemon, the
+[Determinate launchd service](https://docs.determinate.systems/troubleshooting/native-linux-builder/),
+and no loaded `system/org.nixos.nix-daemon`. The system registry and `<nixpkgs>`
+should resolve the checkout's pinned nixpkgs. Verify again after a second switch
+and reboot. For a runner, also check `type -a nix` and `nix --version` inside a
+scheduled job. The Android and desktop tool checks apply to desktop profiles
+only.
+
+The probe uses
+[`NIX_REMOTE`](https://manual.determinate.systems/command-ref/conf-file.html#conf-store)
+for one command to avoid sending a restricted store override. A successful reply
+with `Trusted: 0` is normal for a regular user. Leave
+[`trusted-users`](https://manual.determinate.systems/command-ref/conf-file.html#conf-trusted-users)
+unchanged.
+
+Expect `nix` and `nix-env` in `/nix/var/nix/profiles/default/bin`. Other
+packaged commands such as `rg` and `git` normally resolve through
+`/run/current-system/sw/bin`. If a Brew version wins, inspect `.zprofile` and
+`.zshrc` for later `brew shellenv` calls, PATH assignments, aliases, or
+version-manager initialization. Keep Nix's system profile before duplicate Brew
+commands when you want the Nix versions to run.
 
 JDK 21 and JDK 25 are declared in `android.nix`. JDK 21 is the default for
 `java`, `javac`, and `JAVA_HOME`; `JAVA_21_HOME` and `JAVA_25_HOME` point to
@@ -395,9 +446,7 @@ See [PKG installation and updates](#pkg-installation-and-updates).
 ### 7. Use the normal rebuild command afterward
 
 ```bash
-cd /Users/jonathan/git_projects/nix-macos-config
-nix build .#darwinConfigurations.mac.system --no-update-lock-file
-sudo darwin-rebuild switch --flake .#mac --no-update-lock-file
+make install
 ```
 
 No bootstrap launcher or feature flags are needed after successful activation.
@@ -406,18 +455,98 @@ updates.
 
 ### Adapting these steps to another Mac
 
-Run `make setup` first to prepare Nix and the Apple command-line prerequisites
-(see [Bootstrap prerequisites](#bootstrap-prerequisites)). Use an Apple Silicon
-Mac, change the checkout path and account in `host.nix`, and keep
-`system = "aarch64-darwin"`. Use `manageNix = false` for Determinate Nix, which
-manages its own daemon; keep user-level flakes enabled and follow that
-distribution's guidance for root's configuration. With `manageNix = false`, this
-flake does not set system-wide Nix options. The installer and the Nix
-distribution are distinct.
+Follow [Bootstrap prerequisites](#bootstrap-prerequisites) on the target Mac.
+Set its existing account in `host.nix` and keep `system = "aarch64-darwin"`.
 
 For an existing nix-darwin installation, merge modules and preserve its
 `stateVersion`. This configuration targets matching stable 26.05 branches and
 already includes a lock.
+
+## Migration troubleshooting
+
+- **Package assessment failed.** Stop. Check networking, the system clock, and
+  the
+  [published signing identity](https://docs.determinate.systems/guides/mdm/).
+  Never bypass Gatekeeper or run a rejected download.
+- **Missing or stale client.** Compare `type -a nix` with
+  `/nix/var/nix/profiles/default/bin/nix --version`. If the latter is
+  Determinate, use Make for the first activation and open a new terminal.
+  Inspect project PATH overrides, user profiles and Flox before removing
+  anything. If the default profile is missing but a store exists, repair it
+  before retrying. Even an empty `/nix` mount point blocks a fresh install.
+  Inspect `diskutil list` for an unmounted volume and reboot after a complete
+  removal to clear any leftover synthetic mount point.
+- **Interrupted install, competing services, or timeout.** Inspect
+  `launchctl print system/systems.determinate.nix-daemon`,
+  `launchctl print system/org.nixos.nix-daemon`, `diskutil info /nix` and
+  `/var/log/install.log`. A missing service returns a nonzero status. Recheck
+  with `make check-nix`. If both services are active, or the new `nix.conf`
+  still points into the old Darwin generation, stop before switching. Consult
+  [Determinate support](https://docs.determinate.systems/troubleshooting/installation-failed-macos/)
+  before attempting destructive recovery.
+- **Backup or permission failure.** Check free space, administrator access and
+  ownership. Keep earlier backups. After fixing the cause, retry migration only
+  if the upstream installation is still healthy. Inspect a root archive with
+  `sudo tar -tf /var/root/nix-migration.EXAMPLE/system.tar` using the actual
+  path from the manifest. Restore individual settings only after comparing them
+  with the current files.
+- **Unexpected files in /etc.** Review the reported files, especially
+  `/etc/nix/nix.custom.conf` and `/etc/nix/registry.json`. Preserve any
+  unmanaged file under a unique private backup name before adoption. Port
+  necessary non-secret options to `determinateNix.customSettings` before
+  retrying. Keep credentials out of the Nix store. Do not overwrite an older
+  backup or edit links through `/etc/static`.
+
+## Remove upstream Nix completely and reinstall
+
+**Destructive recovery only.** Deleting the Nix Store volume destroys
+generations, installed profiles, store-backed tools and potentially Flox. A
+Darwin rollback cannot recover these. Back up the machine, personal Nix data,
+shell configuration and any required credentials outside the store. Ensure you
+have a working macOS shell and the checkout outside `/nix`. Stop all Nix
+workloads and runners.
+
+1. Identify the installer and any shared ownership. Check
+   `ls -l /nix/nix-installer /nix/receipt.json`,
+   `pkgutil --file-info /usr/local/bin/nix`, and `diskutil info /nix`. **Stop
+   for a mixed or Flox-owned installation** until its shared data and uninstall
+   procedure have been reviewed. Do not chain uninstallers.
+2. Only if nix-darwin is active, remove its management **while Nix still
+   works**. Review and run `sudo /run/current-system/sw/bin/darwin-uninstaller`
+   interactively. The
+   [pinned uninstaller](https://github.com/nix-darwin/nix-darwin/blob/c3e90c89649b07d1a96e4b9dd6cd0d6e44b91a74/pkgs/darwin-uninstaller/default.nix)
+   cleans managed files and services and can restore an upstream daemon. Check
+   that `/run/current-system` is gone before proceeding.
+3. If the matching Determinate installer executable and receipt own this
+   installation, use its
+   [supported uninstaller](https://docs.determinate.systems/guides/mdm/#uninstallation)
+   with `sudo /nix/nix-installer uninstall`, review its prompts, and skip the
+   manual upstream steps. For a failed Determinate installation, follow the
+   [macOS recovery guide](https://docs.determinate.systems/troubleshooting/installation-failed-macos/)
+   instead.
+4. For a traditional multi-user installation follow the
+   [official macOS uninstall instructions](https://nix.dev/manual/nix/stable/installation/uninstall.html#macos)
+   in order. Compare the current Bash and Zsh initialization files with their
+   `.backup-before-nix` copies. Restore matching originals or remove only the
+   lines sourcing `nix-daemon.sh`. Preserve later edits.
+5. Inspect the two upstream plists under `/Library/LaunchDaemons` for
+   `org.nixos.nix-daemon` and `org.nixos.darwin-store`. For each confirmed
+   upstream service, use `sudo launchctl unload` with the full plist path, then
+   remove that plist as described in the manual. Check
+   `dscl . -list /Users | grep '^_nixbld'` and `dscl . -read /Groups/nixbld`
+   before removing only verified Nix build accounts and their group.
+6. Use `sudo vifs` to remove only the Nix mount entry. Remove only the `nix`
+   line in `/etc/synthetic.conf`. Review the manual's root and user profile,
+   cache and configuration paths before deleting Nix-owned data. Preserve
+   `~/.local/state/nix-macos-config` and the migration backups.
+7. Check `diskutil info /nix` and `diskutil list` again. Only after matching the
+   intended APFS Nix Store volume and confirming data loss is acceptable, run
+   `sudo diskutil apfs deleteVolume /nix` for that mounted volume. Never guess a
+   disk identifier. An empty synthetic mount point may remain until reboot.
+8. Reboot, open a new terminal, verify with `type -a nix` and `diskutil list`
+   that the old installation is gone, then follow
+   [Bootstrap prerequisites](#bootstrap-prerequisites). Investigate residual
+   links or services if setup detects an incomplete installation.
 
 ## Complete inventory mapping
 
@@ -821,6 +950,11 @@ builder. Both targets use temporary test data; neither builds vendor apps,
 activates the system, or updates the lockfile. The uv run skips tests requiring
 generated Zsh files; platform-specific tests also skip on unsupported hosts.
 
+Bootstrap tests use fake installers, signatures, services, and temporary
+backups. Make tests verify that failed checks block builds and switches. The Nix
+settings check also validates the Determinate configuration and activation guard
+for all three profiles.
+
 The settings tests use temporary homes and mocked preferences. They cover repeat
 activation, existing files/symlinks, backups, failure retries, Dock path
 resolution, binary Terminal profiles, extension setup failures, and developer
@@ -993,7 +1127,10 @@ not yet been verified for this entry.
 Run from the repository root:
 
 ```sh
-make setup   # Install/check bootstrap prerequisites without building or activating.
+make setup   # Install prerequisites on a fresh Mac or check an existing installation.
+make check-nix # Check the installed distribution and daemon.
+# Only for an explicit in-place transition from upstream Nix:
+# make migrate-nix
 make build   # Build with progress; create result without activating.
 make install # Build, then activate with sudo.
 make test    # Run tests through uv, as CI does.
@@ -1008,7 +1145,12 @@ Bare `make` also builds. Build, install, and test preserve `flake.lock`; only
 locked flake, equivalent to:
 
 ```sh
-nix --extra-experimental-features 'nix-command flakes' run --no-update-lock-file .#nix-output-monitor -- build .#darwinConfigurations.mac.system --extra-experimental-features 'nix-command flakes' --no-update-lock-file --keep-going --out-link result
+nix_bin=/nix/var/nix/profiles/default/bin
+make check-nix && PATH="$nix_bin:$PATH" "$nix_bin/nix" \
+  --extra-experimental-features 'nix-command flakes' run --no-update-lock-file \
+  .#nix-output-monitor -- build .#darwinConfigurations.mac.system \
+  --extra-experimental-features 'nix-command flakes' --no-update-lock-file \
+  --keep-going --out-link result
 ```
 
 This works before the first system activation and does not depend on shell
@@ -1172,9 +1314,7 @@ need a separate repair.
 Apply a package-list or configuration edit using the existing lock:
 
 ```bash
-cd /Users/jonathan/git_projects/nix-macos-config
-nix build .#darwinConfigurations.mac.system --no-update-lock-file
-sudo darwin-rebuild switch --flake .#mac --no-update-lock-file
+make install
 ```
 
 Adding a package from an existing nixpkgs input, such as `gnumake`, uses the
@@ -1186,15 +1326,34 @@ system. Vendor app hashes remain separate.
 Update input revisions, test and build for review, then apply:
 
 ```bash
-cd /Users/jonathan/git_projects/nix-macos-config
 make lock
 make test
 make build
 make install
 ```
 
-For an externally managed Nix installation without permanently enabled features,
-keep using `--extra-experimental-features 'nix-command flakes'`.
+### Determinate maintenance
+
+| Task                                                  | Action                                                                                                           |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Verify client and service                             | `make check-nix`                                                                                                 |
+| Upgrade the installed distribution deliberately       | [`sudo determinate-nixd upgrade`](https://docs.determinate.systems/determinate-nix/determinate-nixd/)            |
+| Refresh flake inputs including the integration module | `make lock`                                                                                                      |
+| Apply a reviewed configuration                        | `make install` with the intended profile                                                                         |
+| Collect unreferenced paths                            | `make clean-cache`                                                                                               |
+| Set non-secret system Nix options                     | [`determinateNix.customSettings`](https://docs.determinate.systems/determinate-nix/) in the shared Darwin module |
+| Recover configuration                                 | Consult the migration manifest and its root-only archive                                                         |
+
+Determinate Nixd owns `/etc/nix/nix.conf`. The Darwin module generates
+`/etc/nix/nix.custom.conf` and the pinned registry. User overrides remain
+personal. The flake lock pins the module independently of the installed
+distribution. Follow the
+[module's dependency guidance](https://github.com/DeterminateSystems/determinate#installing-using-our-nix-flake)
+when updating its inputs.
+
+Use only Determinate-compatible generations after migration. An older generation
+can attempt to reclaim the daemon. Fix the compatible configuration and rebuild
+first. Switching distributions back requires a separate recovery procedure.
 
 Keep known-good configuration/lock revisions in version control. To revert,
 restore a known-good revision, build it, then switch. Nix package generations do
@@ -1208,11 +1367,10 @@ here; manage Brew updates separately when you start using its package lists.
 
 ## Verification status and references
 
-The inventory is checked on Apple Silicon using the checked-in lock. Downloads
-are pinned by their verified SHA-256 hashes. HFS and APFS DMGs, direct PKGs, and
-Insta360's ZIP containing a PKG were verified. The full Apple Silicon system
-also built successfully. Runtime deployment and verification are recorded
-separately in the private migration backup directory.
+Historical Apple Silicon checks covered HFS and APFS DMGs, direct PKGs,
+Insta360's ZIP containing a PKG and a full system build. Those checks predate
+this migration. Verify the new distribution and selected profile on the target
+Mac before treating the migration as complete.
 
 The supplied HandBrake and Zed links were HTML pages, so their versioned release
 assets are used. The supplied 1Password ZIP contains only its downloader; the

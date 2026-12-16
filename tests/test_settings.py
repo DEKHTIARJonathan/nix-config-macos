@@ -186,6 +186,9 @@ class RosettaActivationTests(unittest.TestCase):
         script = Path(os.environ["PRE_ACTIVATION_FILE"]).read_text()
         # Replace absolute Apple commands before execution: these tests never
         # install software or depend on the host's actual Rosetta state.
+        guard = script.splitlines()[0]
+        self.assertIn("/setup.sh --check-nix || exit 1", guard)
+        script = script.replace(guard, 'test "$NIX_READY" = 1 || exit 1')
         script = script.replace("/usr/bin/arch", "mock_arch")
         script = script.replace("/usr/sbin/softwareupdate", "mock_softwareupdate")
         script = (
@@ -210,6 +213,7 @@ class RosettaActivationTests(unittest.TestCase):
         """
         cases = [
             # ready, installer fails, installation works, success, probes, installs
+            (False, False, True, False, 0, 0),
             (True, False, False, True, 2, 0),
             (False, False, True, True, 3, 1),
             (False, True, False, False, 1, 1),
@@ -221,6 +225,7 @@ class RosettaActivationTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as directory,
             ):
                 log = Path(directory) / "commands.log"
+                log.touch()
                 result = subprocess.run(
                     [
                         "/bin/sh",
@@ -233,6 +238,7 @@ class RosettaActivationTests(unittest.TestCase):
                     check=False,
                     env={
                         "PATH": os.defpath,
+                        "NIX_READY": str(int(probes > 0)),
                         "ROSETTA_LOG": str(log),
                         "ROSETTA_READY": str(int(ready)),
                         "ROSETTA_INSTALL_FAILS": str(int(fails)),
