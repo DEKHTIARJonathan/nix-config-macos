@@ -453,12 +453,13 @@ supplies the dependency environment. CI installs uv with `astral-sh/setup-uv`
 and calls `make test`. Do not add Python selectors or manual venv/pip setup.
 
 Use `make test-nix` on Apple Silicon to run the complete Nix settings check. It
-supplies packaged Python/json5 and generated Home Manager Zsh files. The Nix
-builder runs unittest directly, without uv or network dependency resolution.
-Neither target builds vendor apps or activates the system. Tests use temporary
-homes and mocked preferences. Native tests are platform-dependent. Generated Zsh
-startup tests require the Nix check's environment; do not describe a uv run with
-skipped tests as equivalent coverage.
+supplies packaged Python/json5, the patched monitor, fixture derivations and
+generated Home Manager Zsh files. The Nix builder runs unittest directly,
+without uv or network dependency resolution. Neither target builds vendor apps
+or activates the system. Tests use temporary homes and mocked preferences.
+Native tests are platform-dependent. Generated Zsh startup tests require the Nix
+check's environment; do not describe a uv run with skipped tests as equivalent
+coverage.
 
 ### Nix checks and builds
 
@@ -519,7 +520,9 @@ setup and migration with mocks only. Preserve the existing activation boundaries
 for Homebrew, Rosetta, and configured packages.
 
 `make check-nix` and the shared pre-activation guard verify the default-profile
-client and exclusive Determinate service without installing anything.
+client and exclusive Determinate service without installing anything. Keep full
+diagnostics for explicit checks and migration. Routine Make targets and
+activation use `--check-nix-quiet` and must preserve warnings and failures.
 Nix-dependent Make targets check first and prioritize the standard default
 profile for the client and monitor's child build. Rely on Determinate's stable
 CLI and flakes. Only the migration preflight may query the upstream store
@@ -540,6 +543,14 @@ The bundled launcher works before the first activation; `switch` records the
 system generation. Bare `make` means `make build`. Adding or editing these
 targets does not authorize running a full build or activation. Check recipes
 with dry runs and mock commands when appropriate.
+
+`pkgs/nix-output-monitor.nix` patches the pinned monitor locally. The first
+build may need the Haskell toolchain. Keep metadata handling specific to
+Determinate activity 10113 and result 10114. Suppress only informational inbound
+copy text, preserving progress events, diagnostics and child exit status. Avoid
+filtering rendered stderr. During nixpkgs updates, run the monitor replay tests
+against the unpatched package and retire redundant hunks. Keep the fake Nix
+client isolated from the real daemon.
 
 `make clean-cache` runs `nix store gc` directly without flake evaluation or a
 build. It removes unreferenced store paths and preserves current profiles,

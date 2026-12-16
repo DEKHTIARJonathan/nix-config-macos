@@ -1,0 +1,13 @@
+[
+  {"action":"start","id":9000000000,"level":3,"type":100,"text":"copying path from cache","fields":["/nix/store/00000000000000000000000000000000-example","https://cache.nixos.org","local"]},
+  {"action":"start","id":9000000001,"parent":9000000000,"level":6,"type":10113,"name":"FileTransferAttempt","text":"","payload":{"http.request.method":"GET","http.request.resend_count":0,"url.full":"https://cache.example.invalid/private-marker"}},
+  {"action":"start","id":9000000002,"level":3,"type":100,"text":"copying path from alternate cache","fields":["/nix/store/11111111111111111111111111111111-second","https://cache.example.invalid",""]},
+  {"action":"result","id":9000000000,"type":105,"fields":[512,1024,1,0]},
+  {"action":"result","id":9000000001,"type":10114,"payload":{"http.response.body.size":1024,"http.response.status_code":200}},
+  {"action":"stop","id":9000000001},
+  {"action":"result","id":9000000000,"type":10114,"payload":{"nix.build.result":{"status":"Substituted","success":true,"provenance":{"type":"copied","from":"https://cache.example.invalid/private-marker"}}}},
+  {"action":"stop","id":9000000000},
+  {"action":"result","id":9000000002,"type":105,"fields":[256,256,0,0]},
+  {"action":"stop","id":9000000002},
+  {"action":"result","id":9000000003,"type":10114,"payload":{"nix.build.result":{"status":"Built","success":true,"timesBuilt":1,"provenance":{"type":"flake","next":{"type":"tree","attrs":{"url":"file:///private-marker"}}}}}}
+]

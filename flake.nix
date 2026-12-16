@@ -128,7 +128,9 @@
       packages.${host.system} = appPackages // {
         blaze = self.darwinConfigurations.mac.pkgs.callPackage ./pkgs/blaze.nix { };
         # Available on the first build, without installing the system first.
-        inherit (self.darwinConfigurations.mac.pkgs) nix-output-monitor;
+        nix-output-monitor =
+          self.darwinConfigurations.mac.pkgs.callPackage ./pkgs/nix-output-monitor.nix
+            { };
       };
 
       checks.${host.system}.settings =
@@ -137,6 +139,19 @@
           python = pkgs.python3.withPackages (ps: [ ps.json5 ]);
           home = self.darwinConfigurations.mac.config.home-manager.users.${host.username};
           mkApp = pkgs.callPackage ./pkgs/mk-macos-app.nix { };
+          # nom reads .drv files directly to display build phases. These have
+          # no inputs, so replaying a build never traverses an app closure.
+          monitorFixture =
+            name:
+            builtins.derivation {
+              inherit name;
+              system = host.system;
+              builder = "/bin/sh";
+              args = [
+                "-c"
+                ''echo fixture > "$out"''
+              ];
+            };
           fixture = {
             pname = "app-discovery-fixture";
             src = pkgs.writeText "unused-fixture-source" "";
@@ -183,7 +198,7 @@
           && builtins.head path == defaultBin
           && pkgs.lib.count (entry: entry == defaultBin) path == 1
           && cfg.system.activationScripts.nix-daemon.text == ""
-          && pkgs.lib.hasPrefix "/bin/bash ${./scripts}/setup.sh --check-nix" pre
+          && pkgs.lib.hasPrefix "/bin/bash ${./scripts}/setup.sh --check-nix-quiet" pre
         ) (builtins.attrValues self.darwinConfigurations);
         # Drivers can stage a PKG without an app; automatic installers still
         # require one, and optional packages must stay out of system packages.
@@ -211,6 +226,9 @@
                 pkgInstall = pkgApp.installPhase;
               }
             );
+            NOM_TEST_BIN = "${self.packages.${host.system}.nix-output-monitor}/bin/nom";
+            NOM_TEST_ALPHA_DRV = (monitorFixture "alpha.dmg").drvPath;
+            NOM_TEST_BETA_DRV = (monitorFixture "beta.dmg").drvPath;
             ZSH_ENV_FILE = "${home.home-files}/.zshenv";
             ZSH_RC_FILE = "${home.home-files}/.config/zsh/nix-zshrc";
             ZSH_HOME_DIRECTORY = home.home.homeDirectory;

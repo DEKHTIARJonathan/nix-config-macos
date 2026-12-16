@@ -63,10 +63,13 @@ selection before retrying. Setup leaves the flake and lockfile alone. Activation
 handles Homebrew, configured tools and apps, Xcode first launch, and Rosetta
 where needed. Editor extension setup remains separate.
 
-`make check-nix` checks the default client, exclusive Determinate service,
-configuration ownership and daemon access without evaluating the flake. Make
-uses `/nix/var/nix/profiles/default/bin/nix` and puts its directory first for
-the monitor's child build. Determinate has
+`make check-nix` displays the default client version and store diagnostics. It
+checks the exclusive Determinate service, configuration ownership and daemon
+access without evaluating the flake. Routine Make commands run the same checks
+and print only a readiness line on success. The activation guard is silent on
+success. Warnings and failures remain visible in all modes. Make uses
+`/nix/var/nix/profiles/default/bin/nix` and puts its directory first for the
+monitor's child build. Determinate has
 [stable flakes and CLI commands](https://manual.determinate.systems/release-notes-determinate/changes.html).
 Seeing only `provenance` in `nix config show experimental-features` is fine. A
 successful store check showing `Trusted: 0` is normal for a regular user. Leave
@@ -954,7 +957,12 @@ For the complete Apple Silicon Nix check, including generated Home Manager Zsh
 files, run `make test-nix`. This uses Nix's packaged Python/json5 inside the
 builder. Both targets use temporary test data; neither builds vendor apps,
 activates the system, or updates the lockfile. The uv run skips tests requiring
-generated Zsh files; platform-specific tests also skip on unsupported hosts.
+generated Zsh files, activation scripts, app build phases and the packaged
+monitor. Platform-specific tests also skip on unsupported hosts.
+
+The Nix check replays synthetic Determinate logs through the patched monitor
+with a fake Nix client. It checks cache transfers, concurrent progress rows in a
+pseudo-terminal, hash mismatch diagnostics and failure exit codes.
 
 Bootstrap tests use fake installers, signatures, services, and temporary
 backups. They check the upstream daemon before migration and the Determinate
@@ -1139,7 +1147,21 @@ locked flake. The [Makefile](Makefile) invokes the default profile client
 directly, so this works before the first activation. Only `make lock` requests
 input updates.
 
-The monitor's own initial download uses the native Nix display.
+All profiles use the same [patched monitor](pkgs/nix-output-monitor.nix).
+Determinate adds
+[named activities and metadata results](https://github.com/DeterminateSystems/nix-src/blob/main/src/libutil/include/nix/util/logging.hh)
+(`10113` and `10114`) that the
+[2.2.0 parser](https://github.com/maralorn/nix-output-monitor/blob/v2.2.0/nix-output-monitor/lib/NOM/Parser/JSON.hs)
+rejects. The patch accepts those events without dumping HTTP and provenance
+payloads. Inbound cache transfers update the live download summary without
+printing each store path. Warnings, build logs, unexpected parser errors and
+hash mismatches still appear.
+
+The first `make test-nix` or `make build` may download a large Haskell toolchain
+and compile the patched monitor. Nix manages those dependencies and reuses the
+result while it remains in the store. This preparation uses Nix's own display.
+Activation and native installers also use their own output. An already running
+monitor keeps its original behavior until the next build.
 
 The build uses `--keep-going` so a hash mismatch or other build failure does not
 cancel independent downloads and builds. Successful outputs remain available in
@@ -1157,11 +1179,18 @@ the status says `downloading (size unknown)`. Ordinary curl errors are
 preserved, as are stdout, exit status, fetchurl retries, and Nix hash
 verification. A 100% transfer is not proof of successful hash verification.
 
-Plain `nix build .#darwinConfigurations.mac.system --no-update-lock-file` also
-shows the phase, but its native renderer only has one live status row. The flake
-cannot add rows to that already running client. No shell alias or function is
-installed. The Makefile invokes the monitor explicitly; the Nix executable is
-unchanged.
+To diagnose a monitor problem, build the standard desktop with the native
+single-row display. This preserves the lockfile and creates `result` without
+activating anything.
+
+```sh
+make check-nix && /nix/var/nix/profiles/default/bin/nix build \
+  .#darwinConfigurations.mac.system --no-update-lock-file --keep-going --out-link result
+```
+
+After a nixpkgs update, replay the same tests against the unpatched monitor.
+Remove compatibility changes as upstream support lands. Keep the concise cache
+display and regression tests.
 
 ### Cleaning unused Nix store data
 

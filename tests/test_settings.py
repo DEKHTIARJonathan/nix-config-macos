@@ -187,7 +187,7 @@ class RosettaActivationTests(unittest.TestCase):
         # Replace absolute Apple commands before execution: these tests never
         # install software or depend on the host's actual Rosetta state.
         guard = script.splitlines()[0]
-        self.assertIn("/setup.sh --check-nix || exit 1", guard)
+        self.assertIn("/setup.sh --check-nix-quiet || exit 1", guard)
         script = script.replace(guard, 'test "$NIX_READY" = 1 || exit 1')
         script = script.replace("/usr/bin/arch", "mock_arch")
         script = script.replace("/usr/sbin/softwareupdate", "mock_softwareupdate")

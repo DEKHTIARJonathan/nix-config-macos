@@ -26,7 +26,12 @@ echo "store remote=${NIX_REMOTE:-unset}" >> "$TEST_ROOT/calls"
 [[ $NIX_REMOTE == daemon && $NIX_CONF_DIR == "$TEST_ROOT/etc/nix" &&
     -z ${NIX_USER_CONF_FILES-unset} && -z $NIX_CONFIG &&
     -z $NIX_DAEMON_SOCKET_PATH && -z $NIX_STATE_DIR ]] || exit 89
-if [[ ${0##*/} == nix ]]; then echo "Trusted: 0"; fi
+if [[ ${NIX_PING_STATUS:-0} != 0 ]]; then
+    echo "connection failure"
+    echo "socket unavailable" >&2
+elif [[ ${0##*/} == nix ]]; then
+    echo "Trusted: 0"
+fi
 exit "${NIX_PING_STATUS:-0}"
 """
 
@@ -240,6 +245,7 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
             self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
             self.assertNotIn("--store", self.calls)
             self.assertIn("Setup complete", result.stdout)
+            self.assertNotIn("Trusted:", result.stdout)
 
     def test_check_selects_daemon_only_for_probe_and_accepts_untrusted_user(self):
         unchanged = "\n".join(
@@ -250,12 +256,35 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
         self.assert_success(result)
         self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
         self.assertIn("Trusted: 0", result.stdout)
+        self.assertIn(str(self.client), result.stdout)
+        self.assert_no_install()
+
+    def test_quiet_check_is_silent_except_for_warnings(self):
+        result = self.run_setup(
+            "main --check-nix-quiet", TEST_UID="0", **STORE_OVERRIDES
+        )
+        self.assert_success(result)
+        self.assertEqual(result.stdout + result.stderr, "")
+        self.assertEqual(self.calls.count("nix store info\nstore remote=daemon\n"), 1)
+        result = self.run_setup("main --check-nix-quiet", SHADOW="1")
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("PATH selects", result.stderr)
+        self.assert_no_install()
+
+    def test_quiet_check_preserves_failure_output_and_status_without_retry(self):
+        result = self.run_setup("main --check-nix-quiet", NIX_PING_STATUS="42")
+        self.assertEqual(result.returncode, 42)
+        self.assertEqual(self.calls.count("nix store info"), 1)
+        self.assertIn("connection failure", result.stderr)
+        self.assertIn("socket unavailable", result.stderr)
         self.assert_no_install()
 
     def test_missing_nix_is_downloaded_installed_and_verified(self):
         self.fresh()
         result = self.run_setup()
         self.assert_success(result)
+        self.assertNotIn("Trusted:", result.stdout)
         self.assertIn(
             "https://install.determinate.systems/determinate-pkg/stable/Universal",
             self.calls,
@@ -365,7 +394,7 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
 
     def test_upstream_requires_explicit_migration(self):
         self.upstream()
-        for body in ("main", "main --check-nix"):
+        for body in ("main", "main --check-nix", "main --check-nix-quiet"):
             result = self.run_setup(body, UPSTREAM_VERSION="nix 2.31.2")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("make migrate-nix", result.stderr)
@@ -488,12 +517,14 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
             result = self.run_setup("main --check-nix", VERSION=version)
             self.assertNotEqual(result.returncode, 0)
         self.old_service.touch()
-        result = self.run_setup("main --check-nix")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Both upstream and Determinate", result.stderr)
+        for mode in ("--check-nix", "--check-nix-quiet"):
+            result = self.run_setup(f"main {mode}")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Both upstream and Determinate", result.stderr)
         self.old_service.unlink()
         self.service.unlink()
-        self.assertNotEqual(self.run_setup("main --check-nix").returncode, 0)
+        for mode in ("--check-nix", "--check-nix-quiet"):
+            self.assertNotEqual(self.run_setup(f"main {mode}").returncode, 0)
         self.assertNotIn("xcrun", self.calls)
         self.assert_no_install()
 

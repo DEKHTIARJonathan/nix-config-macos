@@ -35,8 +35,12 @@ existing_nix_state() {
 identify_nix() {
     [[ -x $nix_client ]] ||
         fail "Missing $nix_client. Run make setup on a fresh Mac or repair the existing installation."
-    local version
-    version=$("$nix_client" --version)
+    local version status
+    version=$("$nix_client" --version) || {
+        status=$?
+        printf 'setup: %s --version failed (exit %s). %s\n' "$nix_client" "$status" "$version" >&2
+        return "$status"
+    }
     printf '%s: %s\n' "$nix_client" "$version"
     case $version in
         'nix (Determinate Nix '[0-9]*') '[0-9]*) distribution=determinate ;;
@@ -62,7 +66,14 @@ verify_determinate() {
     fi
     [[ -f $etc/nix/nix.conf && ! $etc/nix/nix.conf -ef $etc/static/nix/nix.conf ]] ||
         fail 'Determinate must own a working nix.conf independent of the old Darwin generation.'
-    probe_daemon "$nix_client" store info
+    # Keep failure details even when a routine check silences successful stdout.
+    local info status
+    info=$(probe_daemon "$nix_client" store info) || {
+        status=$?
+        printf 'setup: Determinate store check failed (exit %s). %s\n' "$status" "$info" >&2
+        return "$status"
+    }
+    printf '%s\n' "$info"
     local selected
     selected=$(command -v nix || :)
     if [[ -n $selected && ! $selected -ef $nix_client ]]; then
@@ -128,17 +139,22 @@ install_determinate() (
         sleep 2
     done
     # Repeat with diagnostics even on timeout.
-    check_nix
+    if [[ ${1:-} == quiet ]]; then
+        check_nix >/dev/null
+    else
+        check_nix
+    fi
 )
 
 ensure_nix() {
     if [[ -x $nix_client ]]; then
-        check_nix
+        check_nix >/dev/null
+        printf 'Determinate Nix ready.\n'
     elif existing_nix_state; then
         fail 'Found existing Nix state. Repair the installation first. Setup will not reinstall over it.'
     else
         printf 'Installing Determinate Nix on a fresh Mac...\n'
-        install_determinate
+        install_determinate quiet
     fi
 }
 

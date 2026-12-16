@@ -46,7 +46,7 @@
 
   # Run before Rosetta, /etc migration and all other activation writes.
   system.activationScripts.preActivation.text = lib.mkBefore ''
-    /bin/bash ${./scripts}/setup.sh --check-nix || exit 1
+    /bin/bash ${./scripts}/setup.sh --check-nix-quiet || exit 1
   '';
 
   # nix-darwin 26.05 modules/nix/default.nix (handleUnmanaged) can reload

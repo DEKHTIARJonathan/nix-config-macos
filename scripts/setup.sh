@@ -46,8 +46,9 @@ main() {
     [[ $# -le 1 ]] || fail 'Expected at most one operation.'
     case ${1:-} in
         --check-nix) check_nix; return ;;
+        --check-nix-quiet) check_nix >/dev/null; return ;;
         --migrate-nix|'') ;;
-        *) fail 'Usage: setup.sh [--check-nix | --migrate-nix]' ;;
+        *) fail 'Usage: setup.sh [--check-nix | --check-nix-quiet | --migrate-nix]' ;;
     esac
     [[ $(id -u) != 0 ]] || fail 'Run setup as your normal user, without sudo; installers request elevation when needed.'
 

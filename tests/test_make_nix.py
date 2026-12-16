@@ -20,7 +20,11 @@ class MakeNixTests(unittest.TestCase):
             source.replace(profile, str(self.root / "default"))
         )
         for path, body in {
-            "scripts/setup.sh": 'echo "setup $*" >> log\nexit "$CHECK"',
+            "scripts/setup.sh": (
+                'echo "setup $*" >> log\n'
+                'if [ "$1" = --check-nix ]; then echo "Trusted: 0"; fi\n'
+                'exit "$CHECK"'
+            ),
             "default/nix": (
                 'test "$(command -v nix)" = "$0" || exit 42\n'
                 'echo "default $*" >> log\nexit "$BUILD"'
@@ -52,6 +56,10 @@ class MakeNixTests(unittest.TestCase):
             not (check or build),
             result.stdout + result.stderr,
         )
+        self.stdout = result.stdout
+        self.assertNotIn("scripts/setup.sh", self.stdout)
+        self.assertNotIn("PATH=", self.stdout)
+        self.assertNotIn("darwin-rebuild switch", self.stdout)
         return self.log.read_text().splitlines()
 
     def test_failed_check_blocks_every_nix_operation(self):
@@ -65,7 +73,14 @@ class MakeNixTests(unittest.TestCase):
             "clean-cache",
         ):
             with self.subTest(target=target):
-                self.assertEqual(self.run_make(target, check=1), ["setup --check-nix"])
+                self.assertEqual(
+                    self.run_make(target, check=1), ["setup --check-nix-quiet"]
+                )
+                self.assertNotIn("Determinate Nix ready.", self.stdout)
+
+    def test_explicit_check_requests_full_diagnostics(self):
+        self.assertEqual(self.run_make("check-nix"), ["setup --check-nix"])
+        self.assertEqual(self.stdout, "Trusted: 0\n")
 
     def test_migration_and_setup_are_separate_from_deployment(self):
         self.assertEqual(self.run_make("migrate-nix"), ["setup --migrate-nix"])
@@ -88,8 +103,10 @@ class MakeNixTests(unittest.TestCase):
         ):
             with self.subTest(target=target):
                 self.assertEqual(
-                    self.run_make(target), ["setup --check-nix", f"default {command}"]
+                    self.run_make(target),
+                    ["setup --check-nix-quiet", f"default {command}"],
                 )
+                self.assertEqual(self.stdout, "Determinate Nix ready.\n")
 
     def test_switch_only_after_successful_checked_build(self):
         for profile, args in (
@@ -99,7 +116,8 @@ class MakeNixTests(unittest.TestCase):
         ):
             with self.subTest(profile=profile):
                 guard, build, switch = self.run_make(*args)
-                self.assertEqual(guard, "setup --check-nix")
+                self.assertEqual(guard, "setup --check-nix-quiet")
+                self.assertEqual(self.stdout.count("Determinate Nix ready."), 1)
                 self.assertEqual(
                     build,
                     "default run --no-update-lock-file .#nix-output-monitor -- "
