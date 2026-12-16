@@ -54,10 +54,14 @@
             useUserPackages = true;
             backupFileExtension = "before-nix";
             extraSpecialArgs = { inherit host; };
-            users.${host.username}.home = {
-              username = host.username;
-              homeDirectory = host.homeDirectory or "/Users/${host.username}";
-              stateVersion = "26.05";
+            users.${host.username} = {
+              home = {
+                username = host.username;
+                homeDirectory = host.homeDirectory or "/Users/${host.username}";
+                stateVersion = "26.05";
+              };
+              # Skip Home Manager's options.json generation and its store-context warning.
+              manual.manpages.enable = false;
             };
           };
         }
