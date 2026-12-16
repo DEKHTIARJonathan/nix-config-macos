@@ -389,8 +389,10 @@ Shift+Enter is maintained by `terminal_keybindings()` in
 (Shift+keypad Enter) send `\x1b[13;2u`. This distinguishes the key from ordinary
 Return for Codex CLI. These two mappings are applied to all profiles on every
 Terminal activation pass, including when `--once` skips the profile snapshot.
-Keep other bindings intact. Merely adding a binding to Basic (Shift-Enter) is
-insufficient for a user running Clear Dark or a custom profile.
+Maintain Option+Left/Right. Never add keys starting with `@` to Terminal's
+`keyMapBoundKeys`. Cocoa can treat them as key paths and crash Terminal on
+launch. Retire the former `@F702` and `@F703` bindings only when they match the
+old managed values. Preserve unrelated bindings.
 
 Keep `restore_editor_keybindings()` and the font repair on the same editor list.
 Send the same Shift+Enter sequence only with terminal focus in VS Code, VSCodium

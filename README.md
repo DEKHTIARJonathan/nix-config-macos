@@ -775,12 +775,12 @@ On the first Home Manager activation, after applications are installed:
   `/Applications`, with existing original locations as fallback. Missing apps
   are reported and skipped; folder stacks and other preferences are preserved.
   Apps in the Dock snapshot are not implicitly installed.
-- The 13 captured Terminal profiles are merged with existing profiles. **Basic
-  (Shift-Enter)** is selected for default/startup windows, with its MesloLGS NF
-  11-point font and captured key mappings. Shell selection and Secure Keyboard
-  Entry preferences are restored. Existing sessions stay open; reopen Terminal
-  to reload its preferences. **Clear Dark** also uses MesloLGS NF, at 12 points,
-  so Powerlevel10k icons render in windows using that profile.
+- The 13 captured Terminal profiles are merged with existing profiles. **Basic**
+  is selected for default/startup windows, with its MesloLGS NF 11-point font
+  and captured key mappings. Shell selection and Secure Keyboard Entry
+  preferences are restored. Existing sessions stay open; reopen Terminal to
+  reload its preferences. **Clear Dark** also uses MesloLGS NF, at 12 points, so
+  Powerlevel10k icons render in windows using that profile.
 
 Powerlevel10k shows the branch and Git/provider icons using the installed
 MesloLGS NF font. Both icons are configured in `settings/p10k.zsh`; setting
@@ -834,8 +834,14 @@ not block restoration; explicitly rerun it after installing them. Preference
 backups are binary plists in the private `backups/` directory under that state
 directory. Explicit editor restores also back up replaced files.
 
-Apple Terminal maintains Option+Left/Right for word navigation and
-Command+Left/Right for the beginning/end of the command line in every profile.
+Apple Terminal maintains Option+Left/Right for word navigation. Use Ctrl+A and
+Ctrl+E to move to the beginning and end of the command line. The repair removes
+the old Command+Left/Right mappings (`@F702` and `@F703`) only when their values
+match the ones this configuration installed. Those entries can crash Terminal on
+launch with `NSUnknownKeyException`. If affected, run the updated
+`mac-config-restore terminal --once` from another terminal, then reopen Apple
+Terminal. Older versions of the command reintroduce the crash.
+
 Activation sets MesloLGS NF in every supported profile while keeping its font
 size, colors and other settings. Profiles without a font inherit the captured
 Basic font. An unreadable font archive is preserved and reported while the
@@ -852,10 +858,11 @@ symlink is left untouched and reported after the other profiles and editors have
 been processed. JSONC/JSON5 comments remain in the backups. Modified files
 become JSON.
 
-**In GitKraken and Kiri, use Ctrl+J for a newline in Codex.** Their embedded
-terminals can send the same carriage return for Enter and Shift+Enter. Codex
-cannot distinguish those keystrokes, and Zsh bindings do not control Codex's
-input. GitKraken's
+**In GitKraken and Kiri, use Ctrl+J for a newline in Codex.** The managed
+Shift+Enter bindings above do not apply to either app. Their embedded terminals
+can send the same carriage return for Enter and Shift+Enter. Codex cannot
+distinguish those keystrokes, and Zsh bindings do not control Codex's input.
+GitKraken's
 [terminal preferences](https://help.gitkraken.com/gitkraken-desktop/terminal/)
 cover appearance and autocomplete but offer no custom terminal key sequence.
 Option+Return is another newline shortcut when the terminal sends `ESC` followed

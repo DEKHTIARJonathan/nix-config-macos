@@ -1092,6 +1092,8 @@ class RestoreTests(unittest.TestCase):
             keys = current["Window Settings"][name]["keyMapBoundKeys"]
             self.assertEqual(keys["$000D"], "\x1b[13;2u")
             self.assertEqual(keys["$0003"], "\x1b[13;2u")
+            self.assertNotIn("@F702", keys)
+            self.assertNotIn("@F703", keys)
         preferences.values[domain]["Default Window Settings"] = "Personal"
         restore.restore_desktop(
             "terminal", self.source, self.home, preferences, once=True
@@ -1112,11 +1114,15 @@ class RestoreTests(unittest.TestCase):
             "Window Settings": {
                 "Personal": {
                     "Font": b"custom font",
-                    "keyMapBoundKeys": {"F704": "custom"},
+                    "keyMapBoundKeys": {
+                        "F704": "custom",
+                        "@F702": "\x01",
+                        "@F703": "\x05",
+                    },
                 },
                 "Clear Dark": {
                     "Font": b"modified font",
-                    "keyMapBoundKeys": {"$000D": "\r"},
+                    "keyMapBoundKeys": {"$000D": "\r", "@F703": "custom"},
                 },
             },
             "unrelated": True,
@@ -1142,8 +1148,13 @@ class RestoreTests(unittest.TestCase):
             self.assertEqual(profile["Font"], original["Window Settings"][name]["Font"])
             self.assertEqual(profile["keyMapBoundKeys"]["$000D"], "\x1b[13;2u")
             self.assertEqual(profile["keyMapBoundKeys"]["$0003"], "\x1b[13;2u")
+        keys = current["Window Settings"]["Personal"]["keyMapBoundKeys"]
+        self.assertEqual(keys["F704"], "custom")
+        self.assertNotIn("@F702", keys)
+        self.assertNotIn("@F703", keys)
         self.assertEqual(
-            current["Window Settings"]["Personal"]["keyMapBoundKeys"]["F704"], "custom"
+            current["Window Settings"]["Clear Dark"]["keyMapBoundKeys"]["@F703"],
+            "custom",
         )
         (backup,) = (marker.parent / "backups").iterdir()
         self.assertEqual(plistlib.loads(backup.read_bytes()), original)
@@ -1212,8 +1223,6 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(keys["F704"], "custom")
         self.assertEqual(keys["~F702"], "\x1bb")
         self.assertEqual(keys["~F703"], "\x1bf")
-        self.assertEqual(keys["@F702"], "\x01")
-        self.assertEqual(keys["@F703"], "\x05")
         repaired = plistlib.loads(updated["Basic"]["Font"])
         self.assertIn("MesloLGS-NF-Regular", repaired["$objects"])
         self.assertTrue(
@@ -1437,6 +1446,9 @@ class RestoreTests(unittest.TestCase):
     def test_captured_terminal_is_valid_binary_plist(self):
         captured = plistlib.loads((self.source / "terminal.plist").read_bytes())
         self.assertIn(captured["Startup Window Settings"], captured["Window Settings"])
+        for name, profile in captured["Window Settings"].items():
+            for key in profile.get("keyMapBoundKeys", {}):
+                self.assertFalse(key.startswith("@"), (name, key))
 
 
 if __name__ == "__main__":

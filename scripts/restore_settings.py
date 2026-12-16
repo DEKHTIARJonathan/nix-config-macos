@@ -69,13 +69,17 @@ def terminal_keybindings(profiles, default_font=None):
                 "$0003": SHIFT_ENTER,  # Shift+keypad Enter
                 "~F702": "\x1bb",  # Option+Left: previous word
                 "~F703": "\x1bf",  # Option+Right: next word
-                "@F702": "\x01",  # Command+Left: beginning of line
-                "@F703": "\x05",  # Command+Right: end of line
             },
         }
         for name, profile in profiles.items()
     }
     for name, profile in updated.items():
+        # Terminal treats leading @ as a Cocoa key path and crashes looking
+        # up F702/F703. Retire only the mappings we previously installed.
+        keys = profile["keyMapBoundKeys"]
+        for key, value in (("@F702", "\x01"), ("@F703", "\x05")):
+            if keys.get(key) == value:
+                del keys[key]
         raw = profile.get("Font", default_font)
         if not isinstance(raw, bytes):
             continue
