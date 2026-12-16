@@ -906,9 +906,12 @@ DMG/ZIP app bundles live directly in `/Applications`, owned by the installing
 user and writable so their built-in updaters can run. Vendor PKGs determine
 their own ownership and update behavior. Ordinary rebuilds install only missing
 DMG/ZIP apps and never downgrade self-updated copies. `mac-config-install-apps`
-uses Apple's `hdiutil` and `ditto`, preserving extended attributes and vendor
-signatures. Zed's seeded settings enable its automatic updates. Existing editor
-settings remain preserved unless explicitly restored or edited.
+mounts DMGs read-only with
+[`diskutil image attach`](https://keith.github.io/xcode-man-pages/diskutil.8.html),
+copies bundles with `ditto` to preserve extended attributes and vendor
+signatures, and runs `diskutil eject` on the temporary mount point. Zed's seeded
+settings enable its automatic updates. Existing editor settings remain preserved
+unless explicitly restored or edited.
 
 Browser profiles, logins, extensions, Docker data, and Android SDKs remain
 user-managed. Raycast settings and plugins are configured by hand; no Raycast

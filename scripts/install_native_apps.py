@@ -122,11 +122,13 @@ def unpack(entry):
             candidate.mkdir()
             subprocess.run(
                 [
-                    "/usr/bin/hdiutil",
+                    "/usr/sbin/diskutil",
+                    "image",
                     "attach",
-                    "-readonly",
-                    "-nobrowse",
-                    "-mountpoint",
+                    "--readOnly",
+                    "--mountOptions",
+                    "nobrowse",
+                    "--mountPoint",
                     str(candidate),
                     entry["source"],
                 ],
@@ -144,10 +146,10 @@ def unpack(entry):
     finally:
         if mount is not None:
             try:
-                subprocess.run(["/usr/bin/hdiutil", "detach", str(mount)], check=True)
-            except subprocess.SubprocessError:
+                subprocess.run(["/usr/sbin/diskutil", "eject", str(mount)], check=True)
+            except (OSError, subprocess.SubprocessError):
                 print(
-                    f"Image remains mounted at {mount}; detach it before removing {root}"
+                    f"Could not eject {mount}. Check the mount before removing {root}."
                 )
                 raise
         shutil.rmtree(root)

@@ -94,9 +94,9 @@ class NativeAppTests(unittest.TestCase):
             apps.find_bundle(self.root / "image")
 
     def archive_command(self, command, **kwargs):
-        if command[:2] == ["/usr/bin/hdiutil", "attach"]:
+        if command[:3] == ["/usr/sbin/diskutil", "image", "attach"]:
             shutil.copytree(self.root / "image", command[-2], dirs_exist_ok=True)
-        elif command[:2] == ["/usr/bin/hdiutil", "detach"]:
+        elif command[:2] == ["/usr/sbin/diskutil", "eject"]:
             pass
         elif command[:2] == ["/usr/bin/ditto", "-xk"]:
             shutil.copytree(self.root / "image", command[-1], dirs_exist_ok=True)
@@ -274,7 +274,7 @@ class NativeAppTests(unittest.TestCase):
                 "Example.app",
             )
 
-    def test_failed_install_or_detach_does_not_publish_cache(self):
+    def test_failed_install_or_eject_does_not_publish_cache(self):
         mkdtemp = tempfile.mkdtemp
 
         def allocate(*args, **kwargs):
@@ -282,15 +282,15 @@ class NativeAppTests(unittest.TestCase):
             self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
             return directory
 
-        for failed_command in ("copy", "detach"):
+        for failed_command in ("copy", "eject"):
 
             def fail(command, failed_command=failed_command, **kwargs):
                 if (
                     failed_command == "copy"
                     and command[:2] == ["/usr/bin/ditto", "--rsrc"]
                 ) or (
-                    failed_command == "detach"
-                    and command[:2] == ["/usr/bin/hdiutil", "detach"]
+                    failed_command == "eject"
+                    and command[:2] == ["/usr/sbin/diskutil", "eject"]
                 ):
                     raise subprocess.CalledProcessError(1, command)
                 return self.archive_command(command, **kwargs)
@@ -431,7 +431,7 @@ class NativeAppTests(unittest.TestCase):
             )
         self.assertTrue((self.destination / "Contents/Info.plist").exists())
 
-    def test_ambiguous_dmg_fails_without_installing_and_is_detached(self):
+    def test_ambiguous_dmg_fails_without_installing_and_is_ejected(self):
         shutil.copytree(self.source, self.root / "image/Uninstaller.app")
         with patch.object(
             apps.subprocess, "run", side_effect=self.archive_command
@@ -440,7 +440,7 @@ class NativeAppTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
         self.assertTrue(
             any(
-                call.args[0][:2] == ["/usr/bin/hdiutil", "detach"]
+                call.args[0][:2] == ["/usr/sbin/diskutil", "eject"]
                 for call in run.call_args_list
             )
         )
@@ -684,19 +684,63 @@ class NativeAppTests(unittest.TestCase):
         )
         self.assertFalse(self.backups.exists())
 
-    def test_failed_detach_does_not_recurse_into_mounted_image(self):
+    def test_diskutil_attaches_read_only_and_ejects_the_same_mount(self):
+        entry = {"format": "dmg", "source": "Vendor App.dmg"}
+        with patch.object(
+            apps.subprocess, "run", side_effect=self.archive_command
+        ) as run:
+            with apps.unpack(entry) as bundle:
+                mount = bundle.parent
+                self.assertTrue(bundle.is_dir())
+                run.assert_called_once_with(
+                    [
+                        "/usr/sbin/diskutil",
+                        "image",
+                        "attach",
+                        "--readOnly",
+                        "--mountOptions",
+                        "nobrowse",
+                        "--mountPoint",
+                        str(mount),
+                        entry["source"],
+                    ],
+                    check=True,
+                )
+            self.assertEqual(run.call_count, 2)
+            run.assert_called_with(
+                ["/usr/sbin/diskutil", "eject", str(mount)], check=True
+            )
+        self.assertFalse(mount.parent.exists())
+
+    def test_failed_attach_does_not_attempt_eject(self):
+        with (
+            patch.object(
+                apps.subprocess,
+                "run",
+                side_effect=subprocess.CalledProcessError(1, "diskutil"),
+            ) as run,
+            self.assertRaises(subprocess.CalledProcessError),
+            apps.unpack({"format": "dmg", "source": "invalid.dmg"}),
+        ):
+            self.fail("Failed attach must stop bundle discovery")
+        run.assert_called_once()
+        self.assertEqual(
+            run.call_args.args[0][:3], ["/usr/sbin/diskutil", "image", "attach"]
+        )
+
+    def test_failed_eject_does_not_recurse_into_mounted_image(self):
         mount_root = self.root / "mount-test"
         mount_root.mkdir()
 
-        def hdiutil(command, **kwargs):
-            if command[1] == "detach":
-                raise subprocess.CalledProcessError(1, "hdiutil")
+        def diskutil(command, **kwargs):
+            if command[1] == "eject":
+                raise subprocess.CalledProcessError(1, "diskutil")
             return subprocess.CompletedProcess(command, 0)
 
         entry = {"format": "dmg", "source": "image.dmg", "appName": "Example.app"}
         with (
             patch.object(apps.tempfile, "mkdtemp", return_value=str(mount_root)),
-            patch.object(apps.subprocess, "run", side_effect=hdiutil),
+            patch.object(apps.subprocess, "run", side_effect=diskutil),
             patch.object(apps.shutil, "rmtree") as remove,
             self.assertRaises(subprocess.CalledProcessError),
             apps.unpack(entry),
