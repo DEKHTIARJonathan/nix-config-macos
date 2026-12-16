@@ -200,10 +200,10 @@
     hash = "sha256-LI6J9/QuU8L7Doe236ObSfE2SyUICqouR2rHTA176zw=";
   };
 
-  # vscode = {
-  #   url = "https://code.visualstudio.com/sha/download?build=stable&os=darwin-arm64-dmg";
-  #   hash = "sha256-rAR3Suuj/XEQySgz2RlRRtUIZCe6ssqQIgDnrZ8Bip4=";
-  # };
+  vscode = {
+    url = "https://code.visualstudio.com/sha/download?build=stable&os=darwin-arm64-dmg";
+    hash = "sha256-eWpWqZwMGT0QiLjxt4paWpHrkJtkAiV7qqwRSWbGjeY=";
+  };
 
   vscodium = {
     url = "https://github.com/VSCodium/vscodium/releases/download/1.143.17232/VSCodium.arm64.1.143.17232.dmg";

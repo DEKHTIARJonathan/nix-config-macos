@@ -266,18 +266,23 @@ class RestoreTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name) / "Home with spaces"
         self.source = ROOT / "settings"
+        self.apps = Path(self.temporary.name) / "Applications"
+        self.enterContext(patch.object(restore, "APPLICATIONS", self.apps))
 
     def test_kiri_seeds_missing_values_and_preserves_existing_preferences(self):
         restore.seed_kiri(self.source, self.home, dry_run=True)
         self.assertFalse(self.home.exists())
         target = self.home / ".kiri/ui.json"
         target.parent.mkdir(parents=True)
-        original = b'{"theme":"light","extra":true}'
+        original = b'{"theme":"light","extra":true,"termFont":"Menlo","mono":"Other","termFs":18}'
         target.write_bytes(original)
         restore.seed_kiri(self.source, self.home)
         ui = json.loads(target.read_bytes())
         self.assertEqual(ui["theme"], "light")
         self.assertTrue(ui["extra"])
+        self.assertEqual(ui["termFont"], "MesloLGS NF")
+        self.assertEqual(ui["mono"], "Other")
+        self.assertEqual(ui["termFs"], 18)
         self.assertIn("startAtLogin", ui)
         self.assertTrue(target.with_name("vm.json").is_file())
         build = json.loads(target.with_name("build.json").read_bytes())
@@ -597,6 +602,205 @@ class RestoreTests(unittest.TestCase):
             "'MesloLGS NF'",
         )
 
+    def test_vscodium_seeds_only_terminal_keys_and_maintains_existing_settings(self):
+        (self.apps / "VSCodium.app").mkdir(parents=True)
+        target = self.home / "Library/Application Support/VSCodium/User/settings.json"
+        restore.restore_editor_fonts(self.source, self.home, dry_run=True)
+        self.assertFalse(self.home.exists())
+        restore.restore_editor_fonts(self.source, self.home)
+        key = "terminal.integrated.fontFamily"
+        shared = "workbench.settings.applyToAllProfiles"
+        self.assertEqual(
+            json.loads(target.read_bytes()), {key: "'MesloLGS NF'", shared: [key]}
+        )
+        original = b'{"editor.fontFamily":"Other","terminal.integrated.fontSize":18}'
+        target.write_bytes(original)
+        restore.restore_editor_fonts(self.source, self.home)
+        restore.restore_editor_fonts(self.source, self.home)
+        self.assertEqual(
+            json.loads(target.read_bytes()),
+            json.loads(original) | {key: "'MesloLGS NF'", shared: [key]},
+        )
+        (backup,) = (restore.state_directory(self.home) / "backups").iterdir()
+        self.assertEqual(backup.read_bytes(), original)
+        target.unlink()
+        target.symlink_to(self.home / "outside")
+        with self.assertRaisesRegex(RuntimeError, "symlink"):
+            restore.restore_editor_fonts(self.source, self.home)
+
+    def test_editor_font_errors_do_not_block_other_editors(self):
+        code = self.home / "Library/Application Support/Code/User/settings.json"
+        codium = self.home / "Library/Application Support/VSCodium/User/settings.json"
+        zed = self.home / ".config/zed/settings.json"
+        for target in (code, codium, zed):
+            target.parent.mkdir(parents=True)
+        code.write_bytes(b"{}")
+        codium.symlink_to(self.home / "outside")
+        zed.write_bytes(b"{}")
+        arguments = ["restore_settings", "editor-fonts", "--home", str(self.home)]
+        with (
+            patch.object(sys, "argv", arguments),
+            patch.object(restore.os, "geteuid", return_value=501),
+            patch.dict(os.environ, {"DRY_RUN": ""}),
+        ):
+            self.assertEqual(restore.main(), 1)
+        self.assertTrue(codium.is_symlink())
+        self.assertEqual(
+            json.loads(code.read_bytes())["terminal.integrated.fontFamily"],
+            "'MesloLGS NF'",
+        )
+        self.assertEqual(
+            json.loads(zed.read_bytes())["terminal"]["font_family"], "MesloLGS NF"
+        )
+        code.write_bytes(b"broken")
+        zed.write_bytes(b"{}")
+        with self.assertRaises(RuntimeError) as errors:
+            restore.restore_editor_fonts(self.source, self.home)
+        self.assertIn("code:", str(errors.exception))
+        self.assertIn("vscodium:", str(errors.exception))
+        self.assertEqual(code.read_bytes(), b"broken")
+        self.assertEqual(
+            json.loads(zed.read_bytes())["terminal"]["font_family"], "MesloLGS NF"
+        )
+
+    def test_android_waits_for_first_launch_and_pending_import(self):
+        info = self.apps / "Android Studio.app/Contents/Resources/product-info.json"
+        info.parent.mkdir(parents=True)
+        info.write_text('{"dataDirectoryName":"AndroidStudio2026.2.1"}')
+        config = self.home / "Library/Application Support/Google/AndroidStudio2026.2.1"
+        restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertFalse(self.home.exists())
+        config.mkdir(parents=True)
+        restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertFalse((config / "options").exists())
+        (config / "options").mkdir()
+        marker = config / "migrate.config"
+        marker.touch()
+        restore.restore_android_studio_fonts(self.source, self.home)
+        target = config / "options/terminal-font.xml"
+        self.assertFalse(target.exists())
+        self.assertTrue(marker.exists())
+        marker.unlink()
+        restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertTrue(target.is_file())
+
+    def test_android_terminal_preserves_size_and_other_components(self):
+        info = self.apps / "Android Studio.app/Contents/Resources/product-info.json"
+        info.parent.mkdir(parents=True)
+        info.write_text('{"dataDirectoryName":"AndroidStudio2026.2.1"}')
+        target = (
+            self.home
+            / "Library/Application Support/Google/AndroidStudio2026.2.1/options/terminal-font.xml"
+        )
+        target.parent.mkdir(parents=True)
+        restore.restore_android_studio_fonts(self.source, self.home, dry_run=True)
+        self.assertFalse(target.exists())
+        restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertIn(b'FONT_FAMILY" value="MesloLGS NF"', target.read_bytes())
+        original = b'<application><component name="TerminalFontOptions"><option name="FONT_SIZE" value="18"/><option name="FONT_FAMILY" value="Menlo"/></component><component name="Other"/></application>'
+        target.write_bytes(original)
+        restore.restore_android_studio_fonts(self.source, self.home)
+        restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertIn(b'FONT_SIZE" value="18"', target.read_bytes())
+        self.assertIn(b'name="Other"', target.read_bytes())
+        self.assertNotIn(b"Menlo", target.read_bytes())
+        (backup,) = (restore.state_directory(self.home) / "backups").iterdir()
+        self.assertEqual(backup.read_bytes(), original)
+        target.write_bytes(b"broken")
+        with self.assertRaises(ValueError):
+            restore.restore_android_studio_fonts(self.source, self.home)
+        self.assertEqual(target.read_bytes(), b"broken")
+
+    def test_xcode_repairs_only_console_fonts_and_retries_failed_selection(self):
+        domain = "com.apple.dt.Xcode"
+        light = "XCFontAndColorCurrentTheme"
+        dark = "XCFontAndColorCurrentDarkTheme"
+        folder = self.home / "Library/Developer/Xcode/UserData/FontAndColorThemes"
+        builtins = (
+            self.apps
+            / "Xcode.app/Contents/SharedFrameworks/DVTUserInterfaceKit.framework/Resources/FontAndColorThemes"
+        )
+        builtins.mkdir(parents=True)
+        theme = {
+            "DVTConsoleDebuggerPromptTextFont": "Menlo - 16.5",
+            "DVTConsoleExectuableOutputTextFont": "Menlo - 14",
+            "DVTSourceTextSyntaxFonts": {"text": "Other - 17"},
+            "DVTConsoleTextBackgroundColor": "1 1 1 1",
+        }
+        original = plistlib.dumps(theme)
+        default = builtins / "Default (Light).xccolortheme"
+        default.write_bytes(original)
+        folder.mkdir(parents=True)
+        custom = folder / "Personal.xccolortheme"
+        custom.write_bytes(original)
+        preferences = FakePreferences({domain: {dark: custom.name, "other": True}})
+        restore.restore_xcode_fonts(self.home, preferences, dry_run=True)
+        self.assertEqual(list(folder.iterdir()), [custom])
+        self.assertEqual(custom.read_bytes(), original)
+        self.assertEqual(preferences.writes, 0)
+        preferences.fail = True
+        with self.assertRaises(RuntimeError):
+            restore.restore_xcode_fonts(self.home, preferences)
+        preferences.fail = False
+        restore.restore_xcode_fonts(self.home, preferences)
+        selected = preferences.read(domain)
+        self.assertEqual(selected[dark], custom.name)
+        self.assertTrue(selected["other"])
+        self.assertEqual(default.read_bytes(), original)
+        for key in [light, dark]:
+            self.assertEqual(
+                plistlib.loads((folder / selected[key]).read_bytes()),
+                theme
+                | {
+                    "DVTConsoleDebuggerPromptTextFont": "MesloLGS-NF-Regular - 16.5",
+                    "DVTConsoleExectuableOutputTextFont": "MesloLGS-NF-Regular - 14",
+                },
+            )
+        with patch.object(restore, "atomic_write") as write:
+            restore.restore_xcode_fonts(self.home, preferences)
+            write.assert_not_called()
+        self.assertEqual(preferences.writes, 1)
+        custom.unlink()
+        custom.symlink_to(default)
+        with self.assertRaisesRegex(RuntimeError, "symlink"):
+            restore.restore_xcode_fonts(self.home, preferences)
+
+    def test_xcode_preserves_customized_copies_and_reuses_numbered_theme(self):
+        domain = "com.apple.dt.Xcode"
+        key = "XCFontAndColorCurrentTheme"
+        builtins = (
+            self.apps
+            / "Xcode.app/Contents/SharedFrameworks/DVTUserInterfaceKit.framework/Resources/FontAndColorThemes"
+        )
+        builtins.mkdir(parents=True)
+        default = builtins / "Default (Light).xccolortheme"
+        field = "DVTConsoleDebuggerOutputTextFont"
+        default.write_bytes(plistlib.dumps({field: "Menlo - 12.0"}))
+        folder = self.home / "Library/Developer/Xcode/UserData/FontAndColorThemes"
+        prefs = FakePreferences({domain: {key: default.name}})
+        restore.restore_xcode_fonts(self.home, prefs)
+        first = folder / prefs.read(domain)[key]
+        customized = plistlib.dumps(
+            {field: "MesloLGS-NF-Regular - 12.0", "DVTLineSpacing": 1.5}
+        )
+        first.write_bytes(customized)
+        prefs.values[domain][key] = default.name
+        restore.restore_xcode_fonts(self.home, prefs, dry_run=True)
+        self.assertEqual(list(folder.iterdir()), [first])
+        self.assertEqual(prefs.read(domain)[key], default.name)
+        prefs.fail = True
+        with self.assertRaisesRegex(RuntimeError, "Simulated preference failure"):
+            restore.restore_xcode_fonts(self.home, prefs)
+        prefs.fail = False
+        restore.restore_xcode_fonts(self.home, prefs)
+        second = folder / prefs.read(domain)[key]
+        self.assertNotEqual(first, second)
+        self.assertEqual(first.read_bytes(), customized)
+        self.assertEqual(
+            plistlib.loads(second.read_bytes()), {field: "MesloLGS-NF-Regular - 12.0"}
+        )
+        self.assertCountEqual(folder.iterdir(), [first, second])
+
     def test_gitkraken_fonts_preserve_profiles_and_backup_only_on_change(self):
         targets = [
             self.home / f".gitkraken/profiles/{name}/profile" for name in ("one", "two")
@@ -894,7 +1098,35 @@ class RestoreTests(unittest.TestCase):
         )
         self.assertEqual(preferences.writes, 1)
 
-    def test_terminal_basic_font_and_navigation_preserve_profile_settings(self):
+    def test_terminal_isolates_bad_font_archives_and_repairs_remaining_profiles(self):
+        captured = plistlib.loads((self.source / "terminal.plist").read_bytes())
+        raw = captured["Window Settings"]["Basic"]["Font"]
+        valid = plistlib.loads(raw)
+        valid["$objects"][2] = "Menlo"
+        bad = [
+            [],
+            valid | {"$objects": None},
+            valid | {"$top": {"root": plistlib.UID(99)}},
+        ]
+        for ref in [0, 99, 3]:
+            archive = copy.deepcopy(valid)
+            archive["$objects"][1]["NSName"] = plistlib.UID(ref)
+            bad.append(archive)
+        profiles = {
+            str(i): {"Font": plistlib.dumps(value, fmt=plistlib.FMT_BINARY)}
+            for i, value in enumerate(bad)
+        }
+        profiles["Unreadable"] = {"Font": b"bplist00broken"}
+        profiles["Good"] = {"Font": plistlib.dumps(valid, fmt=plistlib.FMT_BINARY)}
+        updated = restore.terminal_keybindings(profiles, raw)
+        for name, profile in profiles.items():
+            self.assertEqual(updated[name]["keyMapBoundKeys"]["$000D"], "\x1b[13;2u")
+            if name != "Good":
+                self.assertEqual(updated[name]["Font"], profile["Font"])
+        self.assertEqual(plistlib.loads(updated["Good"]["Font"]), plistlib.loads(raw))
+        self.assertEqual(restore.terminal_keybindings(updated, raw), updated)
+
+    def test_terminal_all_fonts_and_navigation_preserve_profile_settings(self):
         captured = plistlib.loads((self.source / "terminal.plist").read_bytes())
         font = plistlib.loads(captured["Window Settings"]["Basic"]["Font"])
         for item in font["$objects"]:
@@ -908,8 +1140,17 @@ class RestoreTests(unittest.TestCase):
                 "keyMapBoundKeys": {"F704": "custom", "~F702": "old"},
             }
         }
+        profiles["Personal"] = copy.deepcopy(profiles["Basic"])
+        profiles["No font"] = {}
         original = copy.deepcopy(profiles)
-        updated = restore.terminal_keybindings(profiles)
+        updated = restore.terminal_keybindings(
+            profiles, captured["Window Settings"]["Basic"]["Font"]
+        )
+        self.assertEqual(updated["Personal"], updated["Basic"])
+        self.assertIn(
+            "MesloLGS-NF-Regular",
+            plistlib.loads(updated["No font"]["Font"])["$objects"],
+        )
         self.assertEqual(profiles, original)
         self.assertEqual(updated["Basic"]["BackgroundColor"], b"keep color")
         keys = updated["Basic"]["keyMapBoundKeys"]

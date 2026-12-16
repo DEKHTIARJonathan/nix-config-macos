@@ -363,12 +363,26 @@ Zed uses its own `terminal.font_family` setting, independent of Apple Terminal.
 Keep `"MesloLGS NF"` in `settings/zed-settings.json` and the corresponding
 `terminal.integrated.fontFamily` in `settings/code-settings.json`.
 `restore_editor_fonts()` maintains these terminal font keys on every activation
-and shares the VS Code font across profiles through
+and shares the VS Code and VSCodium font across profiles through
 `workbench.settings.applyToAllProfiles`. Seeding still preserves existing files;
 the separate font repair backs up original bytes, refuses symlinks, and writes
 atomically. Changed JSONC/JSON5 files become JSON; comments remain in backups.
 Preserve editor/UI fonts, terminal size, and other settings. macOS has no
 universal terminal-font preference; additional apps require their own settings.
+
+Maintain the prompt font in all Apple Terminal profiles, including profiles
+added after the first switch. Use the captured Basic font only for a missing
+font. Preserve malformed archives and continue with the other profiles. Process
+editors independently and report any failures after all three attempts. Keep
+GitKraken's literal quotes in `cli.fontFamily` and Kiri's terminal-only
+`termFont`. Wait for Android Studio to create its version-specific `options`
+directory and complete settings import before maintaining `TerminalFontOptions`.
+Creating the directory in advance suppresses first-launch migration.
+
+Xcode's console fonts live in its selected light and dark themes. Copy built-ins
+to user themes before selecting them. Preserve customized copies by using a
+numbered name on collision and reuse identical copies on retry. Preserve source
+editor styles and never edit the application bundle.
 
 Shift+Enter is maintained by `terminal_keybindings()` in
 `scripts/restore_settings.py`. Both `$000D` (Shift+Return) and `$0003`
@@ -389,8 +403,8 @@ user's active sessions just to validate a change.
 `home.nix` runs `mac-config-restore all --once` after Home Manager's write
 boundary. Desktop defaults in `desktop.nix` are applied each rebuild. Dock and
 Terminal snapshots have separate completion markers beneath
-`~/.local/state/nix-macos-config`; Terminal's managed key mappings are the
-intentional exception to one-time profile restoration.
+`~/.local/state/nix-macos-config`; Terminal's managed key mappings and fonts are
+the intentional exceptions to one-time profile restoration.
 
 Finder defaults to List view through `desktop.nix`. `restore_finder()` maintains
 Desktop and default Finder icon sorting by name on every activation, including
@@ -404,8 +418,10 @@ Preserve these contracts when changing migration code:
 
 - Missing editor settings are seeded as writable files. Existing files and
   symlinks, including dangling symlinks, are preserved by default.
-- The separate editor-fonts pass maintains only the VS Code/Zed terminal font
-  keys and VS Code's shared-profile entry, including with `all --once`.
+- The separate editor-fonts pass maintains only the VS Code, VSCodium and Zed
+  terminal font keys and the shared-profile entries, including with
+  `all --once`. Seed only those keys when VSCodium is installed without a
+  settings file.
 - Explicit editor replacement backs up the existing object and does not write
   through its symlink target.
 - Terminal snapshots merge profiles. Repeated activation preserves user profile
@@ -584,22 +600,22 @@ PATH.
 The following commands are available after deployment. They are an operational
 reference, not instructions to run them all on every task.
 
-| Command                                                     | Effect                                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `mac-config-restore all --dry-run`                          | Preview restoration without writing preferences or state.                       |
-| `mac-config-restore terminal --once`                        | Preserve an already restored snapshot while repairing the managed key mappings. |
-| `mac-config-restore terminal`                               | Explicitly reapply the captured Terminal snapshot and managed key mappings.     |
-| `mac-config-restore dock`                                   | Explicitly restore captured Dock order.                                         |
-| `mac-config-restore editors`                                | Seed missing editor settings.                                                   |
-| `mac-config-restore editor-fonts`                           | Repair VS Code/Zed terminal fonts with backups.                                 |
-| `mac-config-restore editors --replace-existing`             | Back up and replace editor settings.                                            |
-| `mac-config-setup-editors all`                              | Request installation/configuration of missing editor extensions.                |
-| `mac-config-setup-editors all --verify`                     | Check extension installation.                                                   |
-| `mac-config-verify-development-tools`                       | Read-only Xcode/CLT/SDK diagnostics.                                            |
-| `mac-config-install-apps --only example`                    | Install a missing native app as the user.                                       |
-| `mac-config-install-apps --only example --replace-existing` | Explicitly back up and replace a native app.                                    |
-| `mac-config-install-pkgs --dry-run`                         | Preview missing PKG installations.                                              |
-| `sudo mac-config-install-pkgs`                              | Run native installers for missing PKG products.                                 |
+| Command                                                     | Effect                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `mac-config-restore all --dry-run`                          | Preview restoration without writing preferences or state.                             |
+| `mac-config-restore terminal --once`                        | Preserve an already restored snapshot while repairing fonts and managed key mappings. |
+| `mac-config-restore terminal`                               | Explicitly reapply the captured Terminal snapshot and managed key mappings.           |
+| `mac-config-restore dock`                                   | Explicitly restore captured Dock order.                                               |
+| `mac-config-restore editors`                                | Seed missing editor settings.                                                         |
+| `mac-config-restore editor-fonts`                           | Repair VS Code, VSCodium and Zed terminal fonts with backups.                         |
+| `mac-config-restore editors --replace-existing`             | Back up and replace editor settings.                                                  |
+| `mac-config-setup-editors all`                              | Request installation/configuration of missing editor extensions.                      |
+| `mac-config-setup-editors all --verify`                     | Check extension installation.                                                         |
+| `mac-config-verify-development-tools`                       | Read-only Xcode/CLT/SDK diagnostics.                                                  |
+| `mac-config-install-apps --only example`                    | Install a missing native app as the user.                                             |
+| `mac-config-install-apps --only example --replace-existing` | Explicitly back up and replace a native app.                                          |
+| `mac-config-install-pkgs --dry-run`                         | Preview missing PKG installations.                                                    |
+| `sudo mac-config-install-pkgs`                              | Run native installers for missing PKG products.                                       |
 
 User preference/editor commands and native bundle installation run as the
 configured user, not root. PKG installation requires root. Never fix a

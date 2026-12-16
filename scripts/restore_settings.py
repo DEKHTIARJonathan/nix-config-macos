@@ -8,15 +8,57 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
 
 import json5
 from mac_preferences import Preferences
 
+APPLICATIONS = Path("/Applications")
+POSTSCRIPT_FONT = "MesloLGS-NF-Regular"
 
-def terminal_keybindings(profiles):
-    """Maintain navigation, distinct Shift+Enter, and Basic's prompt font."""
+
+def terminal_family(source):
+    return json.loads((source / "zed-settings.json").read_text())["terminal"][
+        "font_family"
+    ]
+
+
+def terminal_font(raw):
+    """Change only the name referenced by the archived root NSFont."""
+    if not raw.startswith(b"bplist00"):
+        raise ValueError("Expected a binary font archive")
+    archive = plistlib.loads(raw)
+    if not isinstance(archive, dict) or archive.get("$archiver") != "NSKeyedArchiver":
+        raise ValueError("Unknown font archive")
+    objects = archive.get("$objects")
+    top = archive.get("$top")
+    if not isinstance(objects, list) or not isinstance(top, dict):
+        raise TypeError("Missing font object table")
+
+    def index(ref):
+        if not isinstance(ref, plistlib.UID) or not 0 < ref.data < len(objects):
+            raise ValueError("Invalid font reference")
+        return ref.data
+
+    root = objects[index(top.get("root"))]
+    if not isinstance(root, dict):
+        raise TypeError("Invalid font object")
+    cls = objects[index(root.get("$class"))]
+    if not isinstance(cls, dict) or cls.get("$classname") != "NSFont":
+        raise ValueError("Unknown font class")
+    name = index(root.get("NSName"))
+    if not isinstance(objects[name], str):
+        raise TypeError("Invalid font name")
+    if objects[name] == POSTSCRIPT_FONT:
+        return raw
+    objects[name] = POSTSCRIPT_FONT
+    return plistlib.dumps(archive, fmt=plistlib.FMT_BINARY)
+
+
+def terminal_keybindings(profiles, default_font=None):
+    """Maintain navigation, distinct Shift+Enter and the prompt font in every profile."""
     updated = {
         name: {
             **profile,
@@ -32,13 +74,14 @@ def terminal_keybindings(profiles):
         }
         for name, profile in profiles.items()
     }
-    basic = updated.get("Basic", {})
-    if isinstance(basic.get("Font"), bytes):
-        font = plistlib.loads(basic["Font"])
-        for item in font.get("$objects", []):
-            if isinstance(item, dict) and isinstance(item.get("NSName"), plistlib.UID):
-                font["$objects"][item["NSName"].data] = "MesloLGS-NF-Regular"
-        basic["Font"] = plistlib.dumps(font, fmt=plistlib.FMT_BINARY)
+    for name, profile in updated.items():
+        raw = profile.get("Font", default_font)
+        if not isinstance(raw, bytes):
+            continue
+        try:
+            profile["Font"] = terminal_font(raw)
+        except (ValueError, TypeError, OverflowError, RecursionError):
+            print(f"Keeping unrecognized font archive in Terminal profile {name}")
     return updated
 
 
@@ -196,7 +239,10 @@ def seed_kiri(source, home, dry_run=False):
         current = json.loads(original) if original is not None else {}
         if not isinstance(current, dict):
             raise TypeError(f"Expected a JSON object in {target}")
-        if defaults.keys() <= current.keys():
+        updated = defaults | current
+        if name == "ui.json":
+            updated["termFont"] = terminal_family(source)
+        if updated == current:
             continue
         print(f"{'Would seed' if dry_run else 'Seeding'} Kiri preferences in {target}")
         if dry_run:
@@ -204,7 +250,7 @@ def seed_kiri(source, home, dry_run=False):
         if original is not None:
             atomic_write(backup_path(home, f"kiri-{name}"), original)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        atomic_write(target, (json.dumps(defaults | current) + "\n").encode())
+        atomic_write(target, (json.dumps(updated) + "\n").encode())
 
 
 def seed_editors(source, home, replace=False, dry_run=False, *, editor=None):
@@ -237,62 +283,237 @@ def seed_editors(source, home, replace=False, dry_run=False, *, editor=None):
                 print(f"Keeping newly created {target}")
 
 
-def restore_editor_fonts(source, home, dry_run=False):
-    """Maintain terminal fonts in writable editor settings, without reseeding."""
-    files = json.loads((source / "editor-files.json").read_text())
-    for editor in ("code", "zed"):
-        name = f"{editor}-settings.json"
-        target = home / files[name]
-        # Check inside the configured home; macOS itself aliases /var to
-        # /private/var, including temporary homes used by the test suite.
-        parents = [
-            parent
-            for parent in target.parents
-            if parent == home or home in parent.parents
-        ]
-        if target.is_symlink() or any(parent.is_symlink() for parent in parents):
+def check_font_target(home, target):
+    # macOS itself aliases /var to /private/var, so check only inside home.
+    for path in (target, *target.parents):
+        if path.is_symlink():
             raise RuntimeError(
-                f"Refusing to write terminal font through a symlink: {target}"
+                f"Refusing to write terminal font through a symlink: {path}"
             )
-        if not target.exists():
-            print(f"Skipping missing editor settings: {target}")
-            continue
-        original = target.read_bytes()
-        settings = json5.loads(original.decode(), allow_duplicate_keys=False)
-        if not isinstance(settings, dict):
-            # Invalid file content, not an invalid caller argument type.
-            raise ValueError(f"Expected an object in {target}")  # noqa: TRY004
-        seed = json.loads((source / name).read_text())
-        if editor == "code":
-            key = "terminal.integrated.fontFamily"
-            profiles_key = "workbench.settings.applyToAllProfiles"
-            profiles = settings.get(profiles_key, [])
-            if not isinstance(profiles, list) or not all(
-                isinstance(item, str) for item in profiles
-            ):
-                raise ValueError(
-                    f"Expected a string array for {profiles_key} in {target}"
-                )
-            if settings.get(key) == seed[key] and key in profiles:
-                continue
-            settings[key] = seed[key]
-            settings[profiles_key] = profiles + ([key] if key not in profiles else [])
-        else:
-            terminal = settings.get("terminal", {})
-            if not isinstance(terminal, dict):
-                raise ValueError(f"Expected a terminal object in {target}")
-            font = seed["terminal"]["font_family"]
-            if terminal.get("font_family") == font:
-                continue
-            settings["terminal"] = {**terminal, "font_family": font}
-        print(f"{'Would repair' if dry_run else 'Repairing'} terminal font in {target}")
-        if dry_run:
-            continue
-        content = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode()
-        backup = backup_path(home, f"{editor}-settings.json")
+        if path == home:
+            return
+    raise ValueError(f"Font settings outside home: {target}")
+
+
+def save_font_settings(home, target, original, content, backup_name, dry_run):
+    print(f"{'Would repair' if dry_run else 'Repairing'} font in {target}")
+    if dry_run:
+        return
+    check_font_target(home, target)
+    if (target.read_bytes() if target.exists() else None) != original:
+        raise RuntimeError(f"File changed during font repair; retry: {target}")
+    if original is not None:
+        backup = backup_path(home, backup_name)
         atomic_write(backup, original)
         print(f"Backup: {backup}")
-        atomic_write(target, content)
+    atomic_write(target, content)
+
+
+def restore_editor_fonts(source, home, dry_run=False):
+    """Use VS Code's terminal keys in both distributions, without cloning other settings."""
+    files = json.loads((source / "editor-files.json").read_text())
+    failures = []
+    for editor in ("code", "vscodium", "zed"):
+        try:
+            restore_editor_font(source, home, files, editor, dry_run)
+        except (OSError, ValueError, TypeError, RuntimeError) as error:
+            failures.append((editor, error))
+    if len(failures) == 1:
+        raise failures[0][1]
+    if failures:
+        raise RuntimeError(
+            "\n".join(f"{editor}: {error}" for editor, error in failures)
+        )
+
+
+def restore_editor_font(source, home, files, editor, dry_run):
+    name = "zed-settings.json" if editor == "zed" else "code-settings.json"
+    target = home / files[name]
+    if editor == "vscodium":
+        target = home / "Library/Application Support/VSCodium/User/settings.json"
+    check_font_target(home, target)
+    if not target.exists() and not (
+        editor == "vscodium" and (APPLICATIONS / "VSCodium.app").is_dir()
+    ):
+        print(f"Skipping missing editor settings: {target}")
+        return
+    original = target.read_bytes() if target.exists() else None
+    settings = (
+        {}
+        if original is None
+        else json5.loads(original.decode(), allow_duplicate_keys=False)
+    )
+    if not isinstance(settings, dict):
+        # Invalid file content, not an invalid caller argument type.
+        raise ValueError(f"Expected an object in {target}")  # noqa: TRY004
+    seed = json.loads((source / name).read_text())
+    if editor != "zed":
+        key = "terminal.integrated.fontFamily"
+        profiles_key = "workbench.settings.applyToAllProfiles"
+        profiles = settings.get(profiles_key, [])
+        if not isinstance(profiles, list) or not all(
+            isinstance(item, str) for item in profiles
+        ):
+            raise ValueError(f"Expected a string array for {profiles_key} in {target}")
+        if settings.get(key) == seed[key] and key in profiles:
+            return
+        settings[key] = seed[key]
+        settings[profiles_key] = profiles + ([key] if key not in profiles else [])
+    else:
+        terminal = settings.get("terminal", {})
+        if not isinstance(terminal, dict):
+            raise ValueError(f"Expected a terminal object in {target}")
+        font = seed["terminal"]["font_family"]
+        if terminal.get("font_family") == font:
+            return
+        settings["terminal"] = {**terminal, "font_family": font}
+    content = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode()
+    save_font_settings(
+        home, target, original, content, f"{editor}-settings.json", dry_run
+    )
+
+
+def restore_android_studio_fonts(source, home, dry_run=False):
+    """Only touch the dedicated terminal settings for the installed IDE version."""
+    info = APPLICATIONS / "Android Studio.app/Contents/Resources/product-info.json"
+    if not info.is_file():
+        return
+    directory = json.loads(info.read_bytes()).get("dataDirectoryName")
+    if (
+        not isinstance(directory, str)
+        or not directory.startswith("AndroidStudio")
+        or Path(directory).name != directory
+    ):
+        raise ValueError("Invalid Android Studio settings directory")
+    target = (
+        home
+        / "Library/Application Support/Google"
+        / directory
+        / "options/terminal-font.xml"
+    )
+    check_font_target(home, target)
+    # The IDE uses an absent version directory to trigger first-launch import.
+    if not target.parent.is_dir() or (target.parent.parent / "migrate.config").exists():
+        print(f"Deferring terminal font until {directory} finishes initial setup")
+        return
+    original = target.read_bytes() if target.exists() else None
+    try:
+        root = (
+            ET.Element("application")
+            if original is None
+            else ET.fromstring(
+                original,
+                parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)),
+            )
+        )
+    except ET.ParseError as error:
+        raise ValueError(f"Malformed settings in {target}") from error
+    components = root.findall("./component[@name='TerminalFontOptions']")
+    if root.tag != "application" or len(components) > 1:
+        raise ValueError(f"Unexpected settings in {target}")
+    component = (
+        components[0]
+        if components
+        else ET.SubElement(root, "component", name="TerminalFontOptions")
+    )
+    options = component.findall("./option[@name='FONT_FAMILY']")
+    if len(options) > 1:
+        raise ValueError(f"Duplicate font family in {target}")
+    option = (
+        options[0]
+        if options
+        else ET.SubElement(component, "option", name="FONT_FAMILY")
+    )
+    family = terminal_family(source)
+    if option.get("value") == family:
+        return
+    option.set("value", family)
+    ET.indent(root)
+    save_font_settings(
+        home,
+        target,
+        original,
+        ET.tostring(root, encoding="utf-8") + b"\n",
+        target.name,
+        dry_run,
+    )
+
+
+def restore_xcode_fonts(home, preferences, dry_run=False):
+    """Keep source styles intact and never modify Xcode's signed built-in themes."""
+    builtins = (
+        APPLICATIONS
+        / "Xcode.app/Contents/SharedFrameworks/DVTUserInterfaceKit.framework/Resources/FontAndColorThemes"
+    )
+    if not builtins.is_dir():
+        return
+    folder = home / "Library/Developer/Xcode/UserData/FontAndColorThemes"
+    domain = "com.apple.dt.Xcode"
+    settings = preferences.read(domain)
+    updates = {}
+    for key, mode in (
+        ("XCFontAndColorCurrentTheme", "Light"),
+        ("XCFontAndColorCurrentDarkTheme", "Dark"),
+    ):
+        name = settings.get(key, f"Default ({mode}).xccolortheme")
+        if (
+            not isinstance(name, str)
+            or Path(name).name != name
+            or not name.endswith(".xccolortheme")
+        ):
+            raise ValueError(f"Invalid Xcode theme name for {mode}")
+        target = folder / name
+        check_font_target(home, target)
+        if target.is_file():
+            original = target.read_bytes()
+            theme = plistlib.loads(original)
+        else:
+            if not (builtins / name).is_file():
+                print(f"Skipping unavailable Xcode theme: {name}")
+                continue
+            theme = plistlib.loads((builtins / name).read_bytes())
+            original = None
+        if not isinstance(theme, dict):
+            raise TypeError(f"Invalid Xcode theme: {name}")
+        changed = False
+        for field, value in theme.items():
+            if field.startswith("DVTConsole") and field.endswith("TextFont"):
+                if not isinstance(value, str):
+                    raise TypeError(f"Invalid console font in {name}")
+                family, separator, size = value.rpartition(" - ")
+                if not separator or not size:
+                    raise ValueError(f"Unrecognized console font in {name}")
+                if family != POSTSCRIPT_FONT:
+                    theme[field] = POSTSCRIPT_FONT + separator + size
+                    changed = True
+        if not changed:
+            continue
+        content = plistlib.dumps(theme)
+        if original is None:
+            # Reuse our exact copy on retry, but leave customized copies untouched.
+            number = 1
+            while True:
+                suffix = "" if number == 1 else f" ({number})"
+                target = (
+                    folder / f"MesloLGS NF - {Path(name).stem}{suffix}.xccolortheme"
+                )
+                check_font_target(home, target)
+                if not target.exists():
+                    break
+                if target.is_file() and target.read_bytes() == content:
+                    original = content
+                    break
+                number += 1
+            updates[key] = target.name
+            if original == content:
+                continue
+        save_font_settings(home, target, original, content, target.name, dry_run)
+    if updates and not dry_run:
+        atomic_write(
+            backup_path(home, "xcode.plist"),
+            plistlib.dumps(settings, fmt=plistlib.FMT_BINARY),
+        )
+        preferences.write(domain, updates)
 
 
 def restore_gitkraken_fonts(source, home, dry_run=False):
@@ -310,10 +531,7 @@ def restore_gitkraken_fonts(source, home, dry_run=False):
     # GitKraken quotes font option values containing spaces and compares them
     # literally at startup. An unquoted MesloLGS NF is reset to the default
     # (Menlo), even though it is a valid CSS font family and is installed.
-    family = json.loads((source / "zed-settings.json").read_text())["terminal"][
-        "font_family"
-    ]
-    font = json.dumps(family, ensure_ascii=False)
+    font = json.dumps(terminal_family(source), ensure_ascii=False)
     pending = []
     for folder in sorted(profiles.iterdir()):
         if folder.is_symlink():
@@ -507,11 +725,15 @@ def restore_desktop(
             )
         updates = {"persistent-apps": entries}
     elif keep_snapshot:
-        # Profile restoration is one-time, but navigation, Shift+Enter and Basic's font are managed
-        # on every activation, including profiles added after the first switch.
-        profiles = terminal_keybindings(current.get("Window Settings", {}))
+        captured = plistlib.loads((source / "terminal.plist").read_bytes())
+        profiles = terminal_keybindings(
+            current.get("Window Settings", {}),
+            captured["Window Settings"]["Basic"]["Font"],
+        )
         if profiles == current.get("Window Settings", {}):
-            print("Keeping previously restored terminal; key bindings are current")
+            print(
+                "Keeping previously restored terminal; fonts and key bindings are current"
+            )
             return
         updates = {"Window Settings": profiles}
     else:
@@ -520,7 +742,8 @@ def restore_desktop(
             {
                 **current.get("Window Settings", {}),
                 **updates["Window Settings"],
-            }
+            },
+            updates["Window Settings"]["Basic"]["Font"],
         )
     print(f"{'Would restore' if dry_run else 'Restoring'} {component}")
     if dry_run:
@@ -549,6 +772,8 @@ def main():
             "zshrc",
             "editors",
             "editor-fonts",
+            "android-studio-fonts",
+            "xcode-fonts",
             "gitkraken-fonts",
             "editor-keybindings",
             "kiri",
@@ -583,6 +808,8 @@ def main():
         [
             "editors",
             "editor-fonts",
+            "android-studio-fonts",
+            "xcode-fonts",
             "gitkraken-fonts",
             "editor-keybindings",
             "kiri",
@@ -607,6 +834,10 @@ def main():
                 seed_editors(args.source, args.home, args.replace_existing, dry_run)
             elif component == "editor-fonts":
                 restore_editor_fonts(args.source, args.home, dry_run)
+            elif component == "android-studio-fonts":
+                restore_android_studio_fonts(args.source, args.home, dry_run)
+            elif component == "xcode-fonts":
+                restore_xcode_fonts(args.home, Preferences(), dry_run)
             elif component == "gitkraken-fonts":
                 restore_gitkraken_fonts(args.source, args.home, dry_run)
             elif component == "editor-keybindings":

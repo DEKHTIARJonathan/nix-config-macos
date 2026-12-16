@@ -470,7 +470,9 @@ default; macOS's unversioned `java_home` command may select Java 25.
 
 Kiri preferences in `settings/kiri.json` seed missing build, builder, UI, and VM
 settings during activation, including remembered prompts. Existing choices take
-precedence. The snapshot omits device identity, previous Docker context and
+precedence except for the embedded terminal’s `termFont` in `~/.kiri/ui.json`,
+which activation sets to MesloLGS NF. The interface and log fonts stay
+unchanged. The snapshot omits device identity, previous Docker context and
 builder state, and the last-seen timestamp.
 
 Kiri uses Forge for native builds. For the Docker CLI, activation links Kiri’s
@@ -783,42 +785,63 @@ On the first Home Manager activation, after applications are installed:
 Powerlevel10k shows the branch and Git/provider icons using the installed
 MesloLGS NF font. Both icons are configured in `settings/p10k.zsh`; setting
 `POWERLEVEL9K_VCS_BRANCH_ICON` or `POWERLEVEL9K_VCS_VISUAL_IDENTIFIER_EXPANSION`
-to an empty value hides the corresponding icon. VS Code, Zed, and existing
-GitKraken profiles have their terminal fonts repaired on activation. GitKraken
-uses `cli.fontFamily` in `~/.gitkraken/profiles/*/profile`; the repair preserves
-its editor font, terminal size, and all other profile fields. The value includes
-literal double quotes around the family name (`"MesloLGS NF"`, represented as
-`"\"MesloLGS NF\""` in JSON), matching GitKraken's font selector. An unquoted
-value is rejected by GitKraken 12.6 at startup and reset to its default font.
-Activation applies the font even while GitKraken is running, without a process
-check, deferred repair, or background agent. No separate repair command is
-needed after installation. GitKraken can still overwrite the setting when it
-saves its in-memory profile; an open terminal may retain its previous font until
-reopened. Original profile bytes are backed up privately before an atomic write;
-missing profiles are not created, and symlinks and malformed profiles are
+to an empty value hides the corresponding icon. Activation maintains the
+terminal font in Apple Terminal, VS Code, VSCodium, Zed, Android Studio, Kiri
+and existing GitKraken profiles.
+
+Android Studio uses the current installation's `dataDirectoryName` from
+`product-info.json`. Activation maintains only `TerminalFontOptions` →
+`FONT_FAMILY` in that version's `options/terminal-font.xml`. To preserve
+first-launch settings import, activation waits for the IDE to create its
+`options` folder and skips versions with a pending `migrate.config`. After
+initial setup, the next activation or `mac-config-restore android-studio-fonts`
+applies the font.
+
+Xcode's debugger and executable consoles use the selected light and dark color
+themes. Activation copies built-in themes into
+`~/Library/Developer/Xcode/UserData/FontAndColorThemes` and selects those
+copies. If a previous copy has been customized, activation preserves it and uses
+a numbered copy for the newly selected built-in theme. For selected user themes
+it backs up the originals before updating them. Only console fonts change.
+Source fonts, colors and sizes are preserved. A shell opened in Apple Terminal
+uses the Terminal profile instead.
+
+GitKraken uses `cli.fontFamily` in `~/.gitkraken/profiles/*/profile`; the repair
+preserves its editor font, terminal size, and all other profile fields. The
+value includes literal double quotes around the family name (`"MesloLGS NF"`,
+represented as `"\"MesloLGS NF\""` in JSON), matching GitKraken's font selector.
+An unquoted value is rejected by GitKraken 12.6 at startup and reset to its
+default font. Activation applies the font even while GitKraken is running,
+without a process check or background agent. GitKraken can still overwrite the
+setting when it saves its in-memory profile. If this happens, quit GitKraken,
+run `mac-config-restore gitkraken-fonts` from Apple Terminal and reopen
+GitKraken. Original profile bytes are backed up privately before an atomic
+write; missing profiles are not created, and symlinks and malformed profiles are
 refused. There is no macOS setting that forces a font in every application:
 other terminals still need an application-specific setting. Workspace or remote
 settings can also override an editor's user defaults.
 
 Dock and Terminal each have their own completion marker under
 `~/.local/state/nix-macos-config`. Subsequent activations preserve changes to
-Dock order and Terminal profiles, except for Shift+Return and Shift+keypad
-Enter: every activation sets these two bindings in all Terminal profiles to send
-`ESC [13;2u` (Shift+Enter), allowing Codex CLI to insert a line break while
-plain Enter still submits. This also repairs existing laptops and profiles
-created after the initial deployment. Other key bindings and profile settings
-are preserved. After a binding repair, fully quit and reopen Terminal to load
-it. Failed operations remain eligible for retry. Missing Dock apps do not block
-restoration; explicitly rerun it after installing them. Preference backups are
-binary plists in the private `backups/` directory under that state directory.
-Explicit editor restores also back up replaced files.
+Dock order and Terminal profiles except for managed fonts and key bindings.
+Every activation sets Shift+Return and Shift+keypad Enter in all Terminal
+profiles to send `ESC [13;2u` (Shift+Enter), allowing Codex CLI to insert a line
+break while plain Enter still submits. This also repairs existing laptops and
+profiles created after the initial deployment. Other key bindings and profile
+settings are preserved. After a binding repair, fully quit and reopen Terminal
+to load it. Failed operations remain eligible for retry. Missing Dock apps do
+not block restoration; explicitly rerun it after installing them. Preference
+backups are binary plists in the private `backups/` directory under that state
+directory. Explicit editor restores also back up replaced files.
 
 Apple Terminal maintains Option+Left/Right for word navigation and
 Command+Left/Right for the beginning/end of the command line in every profile.
-The Basic profile also maintains MesloLGS NF while preserving its font size,
-colors, and other settings. These repairs run even with `terminal --once`; fully
-quit and reopen Terminal to reload saved preferences. Choose Basic in Terminal's
-profile settings to use it; activation preserves your default profile.
+Activation sets MesloLGS NF in every supported profile while keeping its font
+size, colors and other settings. Profiles without a font inherit the captured
+Basic font. An unreadable font archive is preserved and reported while the
+remaining profiles and key bindings are repaired. These repairs run even with
+`terminal --once` and preserve your default profile. Fully quit and reopen
+Terminal to reload saved preferences.
 
 VS Code and Zed also receive terminal-only Shift+Enter bindings on every
 activation, sending the same `ESC [13;2u` sequence. The repair merges into their
@@ -846,7 +869,9 @@ mac-config-restore finder                  # Maintain Desktop/Finder icon sortin
 mac-config-restore dock
 mac-config-restore terminal
 mac-config-restore editors                 # Seed only missing files
-mac-config-restore editor-fonts            # Repair VS Code/Zed terminal fonts
+mac-config-restore editor-fonts            # Repair VS Code/VSCodium/Zed terminal fonts
+mac-config-restore android-studio-fonts    # Repair the installed version’s terminal font
+mac-config-restore xcode-fonts             # Repair console fonts in the selected themes
 mac-config-restore gitkraken-fonts         # Optional: repair all existing profiles immediately
 mac-config-restore editor-keybindings      # Repair terminal Shift+Enter in VS Code/Zed
 mac-config-restore editors --replace-existing  # Back up and replace editor files
@@ -864,18 +889,23 @@ VS Code and Zed keep their captured preferences in writable user files.
 `settings/code-settings.json` sets `terminal.integrated.fontFamily` to
 `'MesloLGS NF'`; `settings/zed-settings.json` sets `terminal.font_family` to
 `MesloLGS NF`. Activation maintains these keys in existing settings as well as
-new installations. VS Code also adds the font key to
+new installations. The full profile installs both VS Code and VSCodium. VSCodium
+receives only the terminal font and sharing keys in its own
+`Library/Application Support/VSCodium/User/settings.json`, creating that file
+when VSCodium is installed. Both distributions share the font key through
 `workbench.settings.applyToAllProfiles`, retaining existing entries. Other
 settings, including terminal sizes and editor/UI fonts, are preserved. The font
-repair skips missing files, refuses symlinks, and backs up original bytes
-privately before an atomic write. Changed JSONC/JSON5 files are serialized as
-JSON, so comments and formatting remain in the backup. Unchanged files are not
-rewritten. Reload the editor if an open terminal retains its previous font.
-There were no captured user shortcut, snippet, task, or additional profile
-files; the terminal Shift+Enter bindings above are maintained separately. The
-Flutter SDK path, explicit Python interpreter path, temporary Postman
-instruction files, and version-specific Continue extension schema reference were
-omitted as requested. The `.github/instructions` setting is retained.
+repair skips missing VS Code and Zed files, refuses symlinks, and backs up
+original bytes privately before an atomic write. Changed JSONC/JSON5 files are
+serialized as JSON, so comments and formatting remain in the backup. Unchanged
+files are not rewritten. If one editor fails, repair continues for the other
+editors and the command returns a failure status. Reload the editor if an open
+terminal retains its previous font. There were no captured user shortcut,
+snippet, task, or additional profile files; the terminal Shift+Enter bindings
+above are maintained separately. The Flutter SDK path, explicit Python
+interpreter path, temporary Postman instruction files, and version-specific
+Continue extension schema reference were omitted as requested. The
+`.github/instructions` setting is retained.
 
 The inventory records 37 VS Code extensions and nine Zed extensions: Dockerfile,
 Git Firefly, HTML, Log, Make, Nix, reStructuredText, Ruby, and TOML. Observed
