@@ -140,8 +140,8 @@
   };
 
   rambox = {
-    url = "https://rambox.app/api/download?os=mac&package=dmg";
-    hash = "sha256-kRJSDzSd+cczELkmH+yYyqrVKGWqHaGWChBi5JepPsM=";
+    url = "https://github.com/ramboxapp/download/releases/download/v3.2.0/Rambox-3.2.0-mac.dmg";
+    hash = "sha256-OMyLGfsnL6CRnCUpc882Dh7m9Wrcam57Cz9Mq7DsEnM=";
   };
 
   raycast = {
