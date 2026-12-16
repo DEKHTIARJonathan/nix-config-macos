@@ -74,7 +74,6 @@ has passed a build or been activated.
 | `tests/`                              | Python tests of migration, installers, developer tools, and generated shell startup behavior.               |
 | `.pre-commit-config.yaml`             | Prek hooks for formatting, syntax, and repository hygiene.                                                  |
 | `.github/workflows/check.yml`         | Linux CI for portable tests, hooks, and lockfile metadata validation.                                       |
-| `old/`                                | Historical reference only; not imported by the active flake.                                                |
 | `result`                              | Local Nix build output link, when present; not configuration source.                                        |
 
 Important settings files:
@@ -124,7 +123,10 @@ All three profiles (`github-runner`, `lightweight`, and `mac`) use the official
 `determinateNix.enable = true`. The module disables nix-darwin's Nix management.
 Determinate Nixd owns the daemon and `/etc/nix/nix.conf`. Use
 `determinateNix.customSettings` for non-secret overrides. Keep the root nixpkgs
-registry pin and legacy lookup. Review the upstream
+registry pin. Use the flake registry for nixpkgs lookup. Keep the default
+profile first and unique in the generated system PATH. Review the
+[pinned profile ordering](https://github.com/nix-darwin/nix-darwin/blob/c3e90c89649b07d1a96e4b9dd6cd0d6e44b91a74/modules/environment/default.nix#L139-L148)
+and the upstream
 [daemon restoration fragment](https://github.com/nix-darwin/nix-darwin/blob/c3e90c89649b07d1a96e4b9dd6cd0d6e44b91a74/modules/nix/default.nix#L143-L160)
 on nix-darwin upgrades. The current override prevents reloading upstream Nix
 during the first switch. Preserve disabled sudo PAM customization.
@@ -519,10 +521,13 @@ for Homebrew, Rosetta, and configured packages.
 `make check-nix` and the shared pre-activation guard verify the default-profile
 client and exclusive Determinate service without installing anything.
 Nix-dependent Make targets check first and prioritize the standard default
-profile for the client and monitor's child build. Keep explicit feature flags
-and preserve personal Nix configuration. Portable `make test` and Linux lockfile
-validation remain independent of the macOS installation. Upgrade the installed
-distribution separately from the integration module.
+profile for the client and monitor's child build. Rely on Determinate's stable
+CLI and flakes. Only the migration preflight may query the upstream store
+client. Scope `NIX_REMOTE=daemon` to probes. Probes must use the system
+configuration and default socket even inside a project shell. Leave the caller's
+environment and personal Nix configuration intact. Portable `make test` and
+Linux lockfile validation remain independent of the macOS installation. Upgrade
+the installed distribution separately from the integration module.
 
 From the repository root, `make build` runs the flake's `nix-output-monitor` and
 builds `.#darwinConfigurations.${PROFILE}.system` (default `mac`) into `result`,

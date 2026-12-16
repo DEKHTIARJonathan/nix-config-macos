@@ -11,6 +11,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/setup.sh"
 
+STORE_OVERRIDES = {
+    "NIX_CONFIG": "store = local",
+    "NIX_CONF_DIR": "/project/etc",
+    "NIX_DAEMON_SOCKET_PATH": "/project/socket",
+    "NIX_REMOTE": "local",
+    "NIX_STATE_DIR": "/project/state",
+    "NIX_USER_CONF_FILES": "/project/nix.conf",
+}
+
+# Both clients must reach the system daemon even inside a project shell.
+DAEMON_PROBE = r"""
+echo "store remote=${NIX_REMOTE:-unset}" >> "$TEST_ROOT/calls"
+[[ $NIX_REMOTE == daemon && $NIX_CONF_DIR == "$TEST_ROOT/etc/nix" &&
+    -z ${NIX_USER_CONF_FILES-unset} && -z $NIX_CONFIG &&
+    -z $NIX_DAEMON_SOCKET_PATH && -z $NIX_STATE_DIR ]] || exit 89
+if [[ ${0##*/} == nix ]]; then echo "Trusted: 0"; fi
+exit "${NIX_PING_STATUS:-0}"
+"""
+
 # Every system probe/installer is mocked. Only Bash and temporary-file utilities
 # run for real, so these tests also work on Linux without Nix or Apple tools.
 MOCKS = r"""
@@ -123,6 +142,7 @@ class SetupTests(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / "tools-ready").touch()
         self.client = self.root / "nix/profiles/default/bin/nix"
+        self.upstream_store = self.client.with_name("nix-store")
         self.client.parent.mkdir(parents=True)
         self.config = self.root / "etc/nix/nix.conf"
         self.config.parent.mkdir(parents=True)
@@ -135,7 +155,7 @@ class SetupTests(unittest.TestCase):
         self.records = self.root / ".local/state/nix-macos-config/nix-migrations"
         script = r"""#!/bin/bash
 echo "nix $*" >> "$TEST_ROOT/calls"
-if [[ $1 == --version ]]; then
+if [[ "$*" == --version ]]; then
     if [[ -e $TEST_ROOT/upstream ]]; then
         echo "${UPSTREAM_VERSION:-nix (Nix) 2.35.2}"
     else
@@ -143,12 +163,10 @@ if [[ $1 == --version ]]; then
     fi
     exit "${NIX_VERSION_STATUS:-0}"
 fi
-echo "store remote=${NIX_REMOTE:-unset}" >> "$TEST_ROOT/calls"
-echo "Trusted: 0"
-exit "${NIX_PING_STATUS:-0}"
+[[ "$*" == 'store info' && ! -e $TEST_ROOT/upstream ]] || exit 88
 """
         for file in [self.client, self.root / "client"]:
-            file.write_text(script)
+            file.write_text(script + DAEMON_PROBE)
             file.chmod(0o755)
 
     def fresh(self):
@@ -160,6 +178,13 @@ exit "${NIX_PING_STATUS:-0}"
 
     def upstream(self):
         (self.root / "upstream").touch()
+        self.upstream_store.write_text(
+            r"""#!/bin/bash
+echo "nix-store $*" >> "$TEST_ROOT/calls"
+"""
+            + DAEMON_PROBE
+        )
+        self.upstream_store.chmod(0o755)
         self.service.rename(self.old_service)
         self.nixd.unlink()
         (self.root / "nix/store").mkdir()
@@ -217,9 +242,11 @@ exit "${NIX_PING_STATUS:-0}"
             self.assertIn("Setup complete", result.stdout)
 
     def test_check_selects_daemon_only_for_probe_and_accepts_untrusted_user(self):
-        result = self.run_setup(
-            "main --check-nix\n[[ $NIX_REMOTE == local ]]", NIX_REMOTE="local"
+        unchanged = "\n".join(
+            f'[[ "${key}" == {shlex.quote(value)} ]]'
+            for key, value in STORE_OVERRIDES.items()
         )
+        result = self.run_setup(f"main --check-nix\n{unchanged}", **STORE_OVERRIDES)
         self.assert_success(result)
         self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
         self.assertIn("Trusted: 0", result.stdout)
@@ -342,6 +369,7 @@ exit "${NIX_PING_STATUS:-0}"
             result = self.run_setup(body, UPSTREAM_VERSION="nix 2.31.2")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("make migrate-nix", result.stderr)
+            self.assertNotIn("nix-store ", self.calls)
             self.assert_no_install()
             self.assertFalse(self.records.exists())
 
@@ -350,15 +378,20 @@ exit "${NIX_PING_STATUS:-0}"
         (self.root / "current").unlink()
         self.config.unlink()
         self.config.write_bytes(b"upstream settings")
-        result = self.run_setup("main --migrate-nix")
+        result = self.run_setup("main --migrate-nix", **STORE_OVERRIDES)
         self.assert_success(result)
-        self.assertIn(
-            "nix --extra-experimental-features nix-command store info\nstore remote=daemon\n",
-            self.calls,
+        query = (
+            f"nix-store --query --hash {self.root}/nix/profiles/default\n"
+            "store remote=daemon\n"
         )
-        self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
+        self.assertLess(
+            self.calls.index(query), self.calls.index("root /usr/bin/mktemp")
+        )
+        self.assertLess(
+            self.calls.index("installer -pkg"),
+            self.calls.index("nix store info\nstore remote=daemon\n"),
+        )
         self.assertNotIn("--store", self.calls)
-        self.assertIn("installer -pkg", self.calls)
         self.assertNotIn("darwin-rebuild", self.calls)
         self.assertFalse((self.root / "current").exists())
 
@@ -372,6 +405,15 @@ exit "${NIX_PING_STATUS:-0}"
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.config.readlink(), custom)
         self.assertEqual(custom.read_text(), "keep")
+        self.assert_no_install()
+
+    def test_missing_upstream_store_client_stops_before_backup(self):
+        self.upstream()
+        self.upstream_store.unlink()
+        result = self.run_setup("main --migrate-nix")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(str(self.upstream_store), result.stderr)
+        self.assertFalse(self.records.exists())
         self.assert_no_install()
 
     def test_upstream_daemon_failure_stops_before_backup(self):
@@ -409,6 +451,7 @@ exit "${NIX_PING_STATUS:-0}"
         (self.root / "calls").unlink()
         self.assert_success(self.run_setup("main --migrate-nix"))
         self.assert_no_install()
+        self.assertNotIn("nix-store ", self.calls)
         self.assertNotIn("root ", self.calls)
         self.assertEqual(list(self.records.iterdir()), [backup])
 

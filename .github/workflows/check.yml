@@ -37,10 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # v32 enables the flake CLI by default. See install-nix.sh in the action.
       - uses: cachix/install-nix-action@v32
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
       - name: Validate flake.lock
         run: |
           test -f flake.lock

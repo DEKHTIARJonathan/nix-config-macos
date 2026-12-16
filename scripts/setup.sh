@@ -60,7 +60,8 @@ main() {
 
     ensure_developer_tools
     ensure_nix
-    printf '\nSetup complete. Review host.nix and settings/git.json, then run make build or make install.\n'
+    printf '\nSetup complete. Review host.nix and settings/git.json. Sign in to the Mac App Store for Xcode.\n'
+    printf 'Run make check-nix, make test-nix, make build and make install for your profile.\n'
     printf 'Homebrew, configured tools/apps, and Rosetta are handled by make install.\n'
 }
 

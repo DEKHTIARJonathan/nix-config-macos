@@ -1,6 +1,6 @@
 {
   "captured": "2026-10-04",
-  "source": "Live Mac; old/ was not used as a settings source",
+  "source": "Live Mac",
   "shell_sources": {
     ".zshrc": "f40a8e869f2fde5c60541c99871a6af4dcc94f0f714821ab9e402af6be6a9bcc",
     ".zprofile": "413f3453d02c4d86701abccf52312bcf0e4a0fb4eb37275b39888e4f09496848",

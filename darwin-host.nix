@@ -29,15 +29,20 @@
     shellCompletions.enable = false;
   };
 
-  # Keep the previous pinned lookup ahead of the legacy channel fallback.
-  environment.variables.NIX_PATH = [
-    "nixpkgs=flake:nixpkgs"
-    "/nix/var/nix/profiles/per-user/root/channels"
+  # nix-darwin builds darwin-rebuild's PATH from the merged profiles. Move
+  # Determinate ahead of the previous generation without adding it twice.
+  imports = [
+    {
+      options.environment.profiles = lib.mkOption {
+        apply =
+          profiles:
+          let
+            defaultProfile = "/nix/var/nix/profiles/default";
+          in
+          [ defaultProfile ] ++ lib.remove defaultProfile profiles;
+      };
+    }
   ];
-
-  # darwin-rebuild constructs its own PATH. On the first switch the old
-  # /run/current-system still provides upstream nix and nix-env.
-  environment.systemPath = lib.mkBefore [ "/nix/var/nix/profiles/default/bin" ];
 
   # Run before Rosetta, /etc migration and all other activation writes.
   system.activationScripts.preActivation.text = lib.mkBefore ''

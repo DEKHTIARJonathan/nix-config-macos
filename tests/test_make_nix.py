@@ -71,6 +71,26 @@ class MakeNixTests(unittest.TestCase):
         self.assertEqual(self.run_make("migrate-nix"), ["setup --migrate-nix"])
         self.assertEqual(self.run_make("setup"), ["setup "])
 
+    def test_make_overrides_cannot_bypass_the_checked_client(self):
+        expected = self.run_make("build")
+        self.assertEqual(
+            self.run_make("build", "NIX_BIN=project", "NIX_CLIENT=nix"), expected
+        )
+
+    def test_checked_maintenance_commands_use_default_client(self):
+        for target, command in (
+            ("clean-cache", "store gc"),
+            ("lock", "flake update"),
+            (
+                "test-nix",
+                "build --no-update-lock-file --no-link -L .#checks.aarch64-darwin.settings",
+            ),
+        ):
+            with self.subTest(target=target):
+                self.assertEqual(
+                    self.run_make(target), ["setup --check-nix", f"default {command}"]
+                )
+
     def test_switch_only_after_successful_checked_build(self):
         for profile, args in (
             ("mac", ["install"]),
@@ -80,10 +100,17 @@ class MakeNixTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 guard, build, switch = self.run_make(*args)
                 self.assertEqual(guard, "setup --check-nix")
-                self.assertTrue(build.startswith("default "))
-                self.assertIn(f"build .#darwinConfigurations.{profile}.system", build)
-                self.assertIn("--keep-going", build)
-                self.assertIn(
-                    f"switch --flake .#{profile} --no-update-lock-file", switch
+                self.assertEqual(
+                    build,
+                    "default run --no-update-lock-file .#nix-output-monitor -- "
+                    f"build .#darwinConfigurations.{profile}.system "
+                    "--no-update-lock-file --keep-going --out-link result",
                 )
+                self.assertEqual(
+                    switch,
+                    "sudo ./result/sw/bin/darwin-rebuild switch "
+                    f"--flake .#{profile} --no-update-lock-file",
+                )
+                if profile == "lightweight":
+                    self.assertEqual(self.run_make("build-light"), [guard, build])
                 self.assertEqual(self.run_make(*args, build=1), [guard, build])

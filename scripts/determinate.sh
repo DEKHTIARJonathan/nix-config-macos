@@ -45,11 +45,12 @@ identify_nix() {
     esac
 }
 
-store_info() {
-    # Select the daemon as the client's default, including for root during
-    # activation. --store would forward a restricted override to the daemon.
-    NIX_REMOTE=daemon "$nix_client" "$@" store info
-}
+probe_daemon() (
+    # NIX_REMOTE sets a default. Personal configuration can override it, and
+    # project shells can redirect the socket. Keep the system nix.conf active.
+    unset NIX_CONFIG NIX_DAEMON_SOCKET_PATH NIX_STATE_DIR
+    NIX_CONF_DIR="$etc/nix" NIX_USER_CONF_FILES='' NIX_REMOTE=daemon "$@"
+)
 
 verify_determinate() {
     [[ $distribution == determinate ]] ||
@@ -61,7 +62,7 @@ verify_determinate() {
     fi
     [[ -f $etc/nix/nix.conf && ! $etc/nix/nix.conf -ef $etc/static/nix/nix.conf ]] ||
         fail 'Determinate must own a working nix.conf independent of the old Darwin generation.'
-    store_info
+    probe_daemon "$nix_client" store info
     local selected
     selected=$(command -v nix || :)
     if [[ -n $selected && ! $selected -ef $nix_client ]]; then
@@ -121,7 +122,7 @@ install_determinate() (
     hash -r
     for ((attempt = 0; attempt < 15; attempt++)); do
         if [[ -x $nix_client && -x $nixd ]] && loaded "$determinate_service" &&
-            ! loaded "$upstream_service" && store_info >/dev/null 2>&1; then
+            ! loaded "$upstream_service" && probe_daemon "$nix_client" store info >/dev/null 2>&1; then
             break
         fi
         sleep 2
@@ -219,8 +220,11 @@ migrate_nix() {
         generation=$(readlink "$current_system")
         [[ -d $generation ]] || fail 'Broken active Darwin generation.'
     fi
-    # The pre-migration upstream client may still gate the modern CLI.
-    store_info --extra-experimental-features nix-command
+    # Upstream may gate the modern CLI. Query the existing profile through
+    # its own daemon before creating backups or downloading the package.
+    local upstream_store="$profiles/default/bin/nix-store"
+    [[ -x $upstream_store ]] || fail "Missing $upstream_store. Repair the upstream default profile before migrating."
+    probe_daemon "$upstream_store" --query --hash "$profiles/default" >/dev/null
     backup_nix
     printf 'Installing Determinate in place. Keep the backups if installation or verification fails.\n'
     install_determinate

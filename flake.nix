@@ -169,6 +169,8 @@
           let
             cfg = system.config;
             etc = cfg.environment.etc;
+            path = pkgs.lib.splitString ":" cfg.environment.systemPath;
+            defaultBin = "/nix/var/nix/profiles/default/bin";
             pre = cfg.system.activationScripts.preActivation.text;
           in
           cfg.determinateNix.enable
@@ -177,8 +179,9 @@
           && !(etc ? "nix/nix.conf")
           && etc ? "nix/nix.custom.conf"
           && cfg.determinateNix.registry.nixpkgs.to.path == nixpkgs.outPath
-          && pkgs.lib.hasPrefix "nixpkgs=flake:nixpkgs:" cfg.environment.variables.NIX_PATH
-          && pkgs.lib.hasPrefix "/nix/var/nix/profiles/default/bin:" cfg.environment.systemPath
+          && !(cfg.environment.variables ? NIX_PATH)
+          && builtins.head path == defaultBin
+          && pkgs.lib.count (entry: entry == defaultBin) path == 1
           && cfg.system.activationScripts.nix-daemon.text == ""
           && pkgs.lib.hasPrefix "/bin/bash ${./scripts}/setup.sh --check-nix" pre
         ) (builtins.attrValues self.darwinConfigurations);
