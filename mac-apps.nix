@@ -20,12 +20,12 @@
 
   bionic = {
     url = "https://lmstudio.ai/download/bionic/latest/darwin/arm64";
-    hash = "sha256-8TiUOb2AY9LLCeAywL4zq8jPW7zbN2TrLmMWsgSLswI=";
+    hash = "sha256-YwOLh7S68fHcMCBiP5f3ByVJBbpkJnwfHsiqFHc3PU8=";
   };
 
   brave = {
     url = "https://referrals.brave.com/latest/Brave-Browser.dmg";
-    hash = "sha256-SxbUtYhrNoaRzlWf/D+icpeNOa5Y719pV0ByOpQ+9cA=";
+    hash = "sha256-1EzYskWUQCcbU8jbjwHmiiCqccf/bFElx8lbXWBKRtI=";
   };
 
   brother-scanner = {
@@ -38,7 +38,7 @@
 
   chrome = {
     url = "https://dl.google.com/tag/s/appguid%3DCOM.GOOGLE.CHROME%26iid%3D%7BA28A17CD-130C-A433-15D3-6C506FCA1744%7D%26brand%3DGGRO/chrome/mac/universal/stable/googlechrome.dmg";
-    hash = "sha256-cuqy9tmp3Aez/8YFlcmTp6JVG2KxbyUG9/LbHYeNNN4=";
+    hash = "sha256-eWAzaTQTey2Zk8z+48cqKTbg7zZmdrz2Lp+IhoWFd+0=";
   };
 
   db-browser-for-sqlite = {
@@ -53,7 +53,7 @@
 
   firefox = {
     url = "https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US";
-    hash = "sha256-25pSIpHYLL6aKykigi3vTbCnnU+j5hSXkDnXBbE7HCU=";
+    hash = "sha256-+ZL0QHfvuAHQEbeTDYdnaDKBZT0bfKjBfA6CUcK2WDU=";
   };
 
   frameforge = {
@@ -64,7 +64,7 @@
 
   gitkraken = {
     url = "https://api.gitkraken.dev/releases/production/darwin/arm64/active/installGitKraken.dmg";
-    hash = "sha256-qLCO5Zo04U73DBbPpU5/6nyR6CC+a/osQD8vu7Q6BbM=";
+    hash = "sha256-5u0X7wMrGKMl5GxtkWYVj+TOYh5fg3IsNnfxRBvz4B4=";
   };
 
   gl-kvm = {
@@ -99,7 +99,7 @@
 
   lm-studio = {
     url = "https://lmstudio.ai/download/latest/darwin/arm64";
-    hash = "sha256-+L5jTx7quqGdkATW3ouL+M2AWiLjSx+VONTXAs+IR3U=";
+    hash = "sha256-YFpFRj7sE8Eimy7ARPSgn4qfCw1P0lBpMgfOuafCw80=";
   };
 
   lulu = {
@@ -109,13 +109,13 @@
 
   mole = {
     url = "https://mole.fit/download";
-    hash = "sha256-nAz1wyycrKLhVIw39sCWuOBBXHZsNykueJIgq5q6Ybo=";
+    hash = "sha256-ddhHGxA9/JEqxMv2YQgt9rR932rCTirIKnOL9dUAbQ4=";
   };
 
   nordvpn = {
     format = "pkg";
     url = "https://downloads.nordcdn.com/apps/macos/generic/NordVPN-OpenVPN/latest/NordVPN.pkg";
-    hash = "sha256-pg+SIqziTSR8FpHPZudaPSU8y4rEQXFeI10IFDA/Ogo=";
+    hash = "sha256-fYZdZLod6o548fTrOFRH/eF40szfg8a+A/bkVd96/ic=";
     appName = "NordVPN.app";
   };
 
@@ -124,7 +124,7 @@
     # The supplied ZIP contains only a downloader. This is the full installer
     # recommended for managed deployments by support.1password.com.
     url = "https://downloads.1password.com/mac/1Password.pkg";
-    hash = "sha256-kCuAIcMIGF8w6SqGoxEypZpNcWgczt7WtS2Q7Hq5s1M=";
+    hash = "sha256-GqXU4pY4lvrna4QrT/lFOpUlLbmvCBofdyyXLaoLhKY=";
     appName = "1Password.app";
   };
 
@@ -141,18 +141,18 @@
 
   rambox = {
     url = "https://rambox.app/api/download?os=mac&package=dmg";
-    hash = "sha256-JK5DJEyat8PstdjY4YVJoa2dDQFFU5biwfT2bmMTX/Y=";
+    hash = "sha256-kRJSDzSd+cczELkmH+yYyqrVKGWqHaGWChBi5JepPsM=";
   };
 
   raycast = {
     url = "https://www.raycast.com/download/mac";
-    hash = "sha256-NZmQ56RSlWDyzsfTKd+txRaEYd2znZb+sif24mk/GmY=";
+    hash = "sha256-Ub1WiK13dClIhzFypTgvjSUOJLoeUMSoxRKhruBXmsM=";
   };
 
   rodecaster-app = {
     format = "zip-pkg";
     url = "https://update.rode.com/rc-app/RODECaster_App_MACOS.zip";
-    hash = "sha256-+3fenJZN/aH8wgKSC6VmTQoL3pgJASK6uuWGDpbnwh4=";
+    hash = "sha256-PaaEXD+FtGX77YW7I0Ug+W/DotzPRi6DB6Elj/3sCKA=";
     appName = "RODECaster App.app";
   };
 
@@ -163,7 +163,7 @@
 
   slack = {
     url = "https://slack.com/api/desktop.latestRelease?arch=universal&redirect=true&variant=dmg";
-    hash = "sha256-iQnCIrgFVSwYs+hkANxrkAf4i5mtuhC8IQ0513Z+EW8=";
+    hash = "sha256-dT5Qajl3sBBpRcmsVJrhL3QIPBo51lwhgbKOPLmbc5A=";
   };
 
   speleodb-compass-sidecar = {
@@ -175,7 +175,7 @@
   tailscale = {
     format = "pkg";
     url = "https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg";
-    hash = "sha256-Dsq2DgmNMfnL0zSGdHQpPcCJeBVGZdp1w/P+H4IV1uc=";
+    hash = "sha256-BrM0+EzHhcdZwi9FardqvMouE5iMUzKXl1QGUYiLo9s=";
     appName = "Tailscale.app";
   };
 
@@ -212,7 +212,7 @@
 
   whatsapp = {
     url = "https://web.whatsapp.com/desktop/mac_native/release/?configuration=Release";
-    hash = "sha256-af99kJpk2BgWHh9fuJNo0lUqyRIZ0TA/7djoleNxyek=";
+    hash = "sha256-kT1VUqULK/SnEX9QpGcPWsmRMLPHjAsIu5hKYQUfz+0=";
   };
 
   zed = {
