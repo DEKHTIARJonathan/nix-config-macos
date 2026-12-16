@@ -610,11 +610,13 @@ workloads and runners.
 
 | Original entry           | Managed installation                               |
 | ------------------------ | -------------------------------------------------- |
+| bison                    | `pkgs.bison`                                       |
 | blaze                    | Official prebuilt Apple Silicon release            |
 | bun                      | Homebrew formula `oven-sh/bun/bun`                 |
 | cmake                    | Homebrew formula `cmake`                           |
 | coreutils                | Use macOS's built-in utilities                     |
 | ffmpeg                   | `pkgs.ffmpeg`                                      |
+| flex                     | `pkgs.flex`                                        |
 | gh                       | Homebrew formula `gh`                              |
 | git                      | `pkgs.git`                                         |
 | git-lfs                  | `pkgs.git-lfs`                                     |
@@ -623,6 +625,7 @@ workloads and runners.
 | htop                     | `pkgs.htop`                                        |
 | iperf3                   | `pkgs.iperf3`                                      |
 | jq                       | `pkgs.jq`                                          |
+| meson                    | `pkgs.meson`                                       |
 | neovim                   | `pkgs.neovim`                                      |
 | ninja                    | `pkgs.ninja`                                       |
 | nixfmt                   | `pkgs.nixfmt`                                      |

@@ -45,6 +45,9 @@
   # Use macOS's native core utilities (cp, ls, mv, date, etc.). Installing
   # GNU coreutils here shadows them and can break macOS-specific build scripts.
   environment.systemPackages = with pkgs; [
+    # Parser generator for GStreamer. The macOS version is too old.
+    bison
+
     # CLI tool that moves files or folder to the trash
     # The SAME ali-rantakari macOS utility as the Homebrew `trash` formula.
     # Use the Darwin package, not the unrelated Linux/XDG trash-cli utility.
@@ -52,6 +55,9 @@
 
     # Play, record, convert, and stream select audio and video codecs
     ffmpeg
+
+    # Scanner generator for GStreamer
+    flex
 
     # Distributed revision control system
     # Home Manager restores the captured global Git settings.
@@ -76,6 +82,9 @@
 
     # Lightweight and flexible command-line JSON processor
     jq
+
+    # Build system used by the GStreamer SDK
+    meson
 
     # x86 assembler required by FFmpeg builds targeting x86
     nasm
