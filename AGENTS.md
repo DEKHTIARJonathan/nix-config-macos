@@ -552,6 +552,11 @@ filtering rendered stderr. During nixpkgs updates, run the monitor replay tests
 against the unpatched package and retire redundant hunks. Keep the fake Nix
 client isolated from the real daemon.
 
+Check monitor patches against the pinned release's `nix-output-monitor/`
+subdirectory with GNU `patch --dry-run -p1 --fuzz=0`. Keep equal leading and
+trailing context for changes inside files. Apple's `patch` and `git apply` can
+accept hunks that GNU patch treats as anchored to the end of a file.
+
 `make clean-cache` runs `nix store gc` directly without flake evaluation or a
 build. It removes unreferenced store paths and preserves current profiles,
 retained generations, and roots such as `result` / `result-*`. It does not prune

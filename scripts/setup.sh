@@ -46,7 +46,7 @@ main() {
     [[ $# -le 1 ]] || fail 'Expected at most one operation.'
     case ${1:-} in
         --check-nix) check_nix; return ;;
-        --check-nix-quiet) check_nix >/dev/null; return ;;
+        --check-nix-quiet) check_nix_quiet; return ;;
         --migrate-nix|'') ;;
         *) fail 'Usage: setup.sh [--check-nix | --check-nix-quiet | --migrate-nix]' ;;
     esac

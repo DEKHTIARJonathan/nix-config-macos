@@ -22,7 +22,7 @@ class MakeNixTests(unittest.TestCase):
         for path, body in {
             "scripts/setup.sh": (
                 'echo "setup $*" >> log\n'
-                'if [ "$1" = --check-nix ]; then echo "Trusted: 0"; fi\n'
+                'if [ "$1" = --check-nix ]; then echo "Trusted: 0" >&2; fi\n'
                 'exit "$CHECK"'
             ),
             "default/nix": (
@@ -57,6 +57,7 @@ class MakeNixTests(unittest.TestCase):
             result.stdout + result.stderr,
         )
         self.stdout = result.stdout
+        self.stderr = result.stderr
         self.assertNotIn("scripts/setup.sh", self.stdout)
         self.assertNotIn("PATH=", self.stdout)
         self.assertNotIn("darwin-rebuild switch", self.stdout)
@@ -80,7 +81,7 @@ class MakeNixTests(unittest.TestCase):
 
     def test_explicit_check_requests_full_diagnostics(self):
         self.assertEqual(self.run_make("check-nix"), ["setup --check-nix"])
-        self.assertEqual(self.stdout, "Trusted: 0\n")
+        self.assertEqual(self.stderr, "Trusted: 0\n")
 
     def test_migration_and_setup_are_separate_from_deployment(self):
         self.assertEqual(self.run_make("migrate-nix"), ["setup --migrate-nix"])

@@ -68,7 +68,7 @@ verify_determinate() {
         fail 'Determinate must own a working nix.conf independent of the old Darwin generation.'
     # Keep failure details even when a routine check silences successful stdout.
     local info status
-    info=$(probe_daemon "$nix_client" store info) || {
+    info=$(probe_daemon "$nix_client" store info "$@") || {
         status=$?
         printf 'setup: Determinate store check failed (exit %s). %s\n' "$status" "$info" >&2
         return "$status"
@@ -84,7 +84,13 @@ verify_determinate() {
 
 check_nix() {
     identify_nix
-    verify_determinate
+    verify_determinate "$@"
+}
+
+check_nix_quiet() {
+    # Human-readable store info uses stderr. JSON puts the report on stdout
+    # so only the successful report is discarded and warnings stay visible.
+    check_nix --json >/dev/null
 }
 
 # Follow https://docs.determinate.systems/guides/mdm/ for the endpoint and Team ID.
@@ -140,7 +146,7 @@ install_determinate() (
     done
     # Repeat with diagnostics even on timeout.
     if [[ ${1:-} == quiet ]]; then
-        check_nix >/dev/null
+        check_nix_quiet
     else
         check_nix
     fi
@@ -148,7 +154,7 @@ install_determinate() (
 
 ensure_nix() {
     if [[ -x $nix_client ]]; then
-        check_nix >/dev/null
+        check_nix_quiet
         printf 'Determinate Nix ready.\n'
     elif existing_nix_state; then
         fail 'Found existing Nix state. Repair the installation first. Setup will not reinstall over it.'

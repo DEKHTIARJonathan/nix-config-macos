@@ -30,7 +30,12 @@ if [[ ${NIX_PING_STATUS:-0} != 0 ]]; then
     echo "connection failure"
     echo "socket unavailable" >&2
 elif [[ ${0##*/} == nix ]]; then
-    echo "Trusted: 0"
+    if [[ -n ${STORE_WARNING:-} ]]; then echo "$STORE_WARNING" >&2; fi
+    if [[ "$*" == 'store info --json' ]]; then
+        echo '{"url":"daemon","version":"2.35.6","trusted":false}'
+    else
+        printf 'Store URL: daemon\nVersion: 2.35.6\nTrusted: 0\n' >&2
+    fi
 fi
 exit "${NIX_PING_STATUS:-0}"
 """
@@ -168,7 +173,7 @@ if [[ "$*" == --version ]]; then
     fi
     exit "${NIX_VERSION_STATUS:-0}"
 fi
-[[ "$*" == 'store info' && ! -e $TEST_ROOT/upstream ]] || exit 88
+[[ ! -e $TEST_ROOT/upstream && ( "$*" == 'store info' || "$*" == 'store info --json' ) ]] || exit 88
 """
         for file in [self.client, self.root / "client"]:
             file.write_text(script + DAEMON_PROBE)
@@ -242,10 +247,10 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
             self.assert_success(result)
             self.assert_no_install()
             self.assertIn("nix --version", self.calls)
-            self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
+            self.assertIn("nix store info --json\nstore remote=daemon\n", self.calls)
             self.assertNotIn("--store", self.calls)
             self.assertIn("Setup complete", result.stdout)
-            self.assertNotIn("Trusted:", result.stdout)
+            self.assertNotIn("Trusted:", result.stdout + result.stderr)
 
     def test_check_selects_daemon_only_for_probe_and_accepts_untrusted_user(self):
         unchanged = "\n".join(
@@ -255,7 +260,7 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
         result = self.run_setup(f"main --check-nix\n{unchanged}", **STORE_OVERRIDES)
         self.assert_success(result)
         self.assertIn("nix store info\nstore remote=daemon\n", self.calls)
-        self.assertIn("Trusted: 0", result.stdout)
+        self.assertIn("Trusted: 0", result.stderr)
         self.assertIn(str(self.client), result.stdout)
         self.assert_no_install()
 
@@ -265,11 +270,17 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
         )
         self.assert_success(result)
         self.assertEqual(result.stdout + result.stderr, "")
-        self.assertEqual(self.calls.count("nix store info\nstore remote=daemon\n"), 1)
-        result = self.run_setup("main --check-nix-quiet", SHADOW="1")
+        self.assertEqual(
+            self.calls.count("nix store info --json\nstore remote=daemon\n"), 1
+        )
+        result = self.run_setup(
+            "main --check-nix-quiet", SHADOW="1", STORE_WARNING="warning: probe"
+        )
         self.assert_success(result)
         self.assertEqual(result.stdout, "")
         self.assertIn("PATH selects", result.stderr)
+        self.assertIn("warning: probe", result.stderr)
+        self.assertNotIn("Store URL:", result.stderr)
         self.assert_no_install()
 
     def test_quiet_check_preserves_failure_output_and_status_without_retry(self):
@@ -284,7 +295,7 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
         self.fresh()
         result = self.run_setup()
         self.assert_success(result)
-        self.assertNotIn("Trusted:", result.stdout)
+        self.assertNotIn("Trusted:", result.stdout + result.stderr)
         self.assertIn(
             "https://install.determinate.systems/determinate-pkg/stable/Universal",
             self.calls,
@@ -409,6 +420,7 @@ echo "nix-store $*" >> "$TEST_ROOT/calls"
         self.config.write_bytes(b"upstream settings")
         result = self.run_setup("main --migrate-nix", **STORE_OVERRIDES)
         self.assert_success(result)
+        self.assertIn("Trusted: 0", result.stderr)
         query = (
             f"nix-store --query --hash {self.root}/nix/profiles/default\n"
             "store remote=daemon\n"

@@ -1,14 +1,12 @@
 --- a/lib/NOM/NixMessage/JSON.hs
 +++ b/lib/NOM/NixMessage/JSON.hs
-@@ -72,3 +72,4 @@
-   PostBuildLogLine :: Text -> ActivityResult
+@@ -73,2 +73,3 @@
    FetchStatus :: Text -> ActivityResult
 +  DeterminateMetadata :: ActivityResult
    deriving stock (Show, Eq)
 --- a/lib/NOM/Parser/JSON.hs
 +++ b/lib/NOM/Parser/JSON.hs
-@@ -46,3 +46,4 @@
-   111 -> pure BuildWaitingType
+@@ -47,2 +47,3 @@
    112 -> pure FetchTreeType
 +  10113 -> pure UnknownType -- Determinate named activity, e.g. FileTransferAttempt
    other -> fail ("invalid activity type: " <> show other)
