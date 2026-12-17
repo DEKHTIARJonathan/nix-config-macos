@@ -215,6 +215,11 @@
     hash = "sha256-kT1VUqULK/SnEX9QpGcPWsmRMLPHjAsIu5hKYQUfz+0=";
   };
 
+  zapfast = {
+    url = "https://github.com/crmne/zapfast/releases/download/v0.22.1/zapfast-v0.22.1-macos-universal.dmg";
+    hash = "sha256-dg7/Zjj6VNdYFtnqvDB0TL/H+9l3prGJG7VgwDPXHWc=";
+  };
+
   zed = {
     # download-success is an HTML page; use the matching release asset.
     url = "https://github.com/zed-industries/zed/releases/download/v1.22.0/Zed-aarch64.dmg";
