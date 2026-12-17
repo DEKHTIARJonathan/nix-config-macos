@@ -210,10 +210,10 @@
     hash = "sha256-2i2ROFrnNZSxMgi8nfIM9NkFqU+EeWozuz4JFiSB5HU=";
   };
 
-  whatsapp = {
-    url = "https://web.whatsapp.com/desktop/mac_native/release/?configuration=Release";
-    hash = "sha256-kT1VUqULK/SnEX9QpGcPWsmRMLPHjAsIu5hKYQUfz+0=";
-  };
+  # whatsapp = {
+  #   url = "https://web.whatsapp.com/desktop/mac_native/release/?configuration=Release";
+  #   hash = "sha256-kT1VUqULK/SnEX9QpGcPWsmRMLPHjAsIu5hKYQUfz+0=";
+  # };
 
   zapfast = {
     url = "https://github.com/crmne/zapfast/releases/download/v0.22.1/zapfast-v0.22.1-macos-universal.dmg";
