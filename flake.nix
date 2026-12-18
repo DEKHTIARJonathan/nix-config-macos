@@ -130,6 +130,7 @@
 
       # Build one app with `nix build .#signal`; `.src` builds just its download.
       packages.${host.system} = appPackages // {
+        android-quest-tools = self.darwinConfigurations.mac.config.system.build.androidQuestTools;
         blaze = self.darwinConfigurations.mac.pkgs.callPackage ./pkgs/blaze.nix { };
         # Available on the first build, without installing the system first.
         nix-output-monitor =
@@ -143,6 +144,42 @@
           python = pkgs.python3.withPackages (ps: [ ps.json5 ]);
           home = self.darwinConfigurations.mac.config.home-manager.users.${host.username};
           mkApp = pkgs.callPackage ./pkgs/mk-macos-app.nix { };
+          # Exercise the setup command without fetching the Android archive.
+          questSetup = self.packages.${host.system}.android-quest-tools.override {
+            # Each test starts in its temporary home directory.
+            expectedHome = ".";
+            source = pkgs.writeShellScriptBin "sdkmanager" ''
+              set -eu
+              [[ -z "''${REPO_OS_OVERRIDE-}" && -z "''${ANDROID_CLI_BIN-}" ]]
+              printf '%s\n' "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$@" >> "$HOME/requests"
+              if [[ -f "$HOME/fail" ]]; then exit 17; fi
+              read -r reply
+              if [[ "$reply" != y ]]; then exit 0; fi
+              cd "$ANDROID_HOME"
+              shift 2 # --sdk_root and --install
+              for package in "$@"; do
+                case "$package" in
+                  'build-tools;36.0.0')
+                    mkdir -p build-tools/36.0.0/lib
+                    for tool in aapt2 apksigner zipalign; do
+                      echo fixture > "build-tools/36.0.0/$tool"
+                      chmod +x "build-tools/36.0.0/$tool"
+                    done
+                    echo fixture > build-tools/36.0.0/lib/apksigner.jar
+                    ;;
+                  'cmdline-tools;latest')
+                    mkdir -p cmdline-tools/latest/bin
+                    cp "$0" cmdline-tools/latest/bin/sdkmanager
+                    ;;
+                  'platforms;android-36')
+                    mkdir -p platforms/android-36
+                    echo fixture > platforms/android-36/android.jar
+                    ;;
+                  *) exit 2 ;;
+                esac
+              done
+            '';
+          };
           # nom reads .drv files directly to display build phases. These have
           # no inputs, so replaying a build never traverses an app closure.
           monitorFixture =
@@ -239,6 +276,7 @@
             ZSH_HOME_DIRECTORY = home.home.homeDirectory;
             ZSH_TEST_BIN = "${pkgs.zsh}/bin/zsh";
             ANDROID_SYSTEM_PATH = self.darwinConfigurations.mac.config.environment.systemPath;
+            QUEST_SETUP = "${questSetup}/bin/android-quest-tools";
             PRE_ACTIVATION_FILE = pkgs.writeText "mac-config-pre-activation.sh" self.darwinConfigurations.mac.config.system.activationScripts.preActivation.text;
             DEBLOAT_ACTIVATION_FILE = pkgs.writeText "mac-config-debloat.sh" self.darwinConfigurations.mac.config.system.activationScripts.debloat.text;
             DEBLOAT_USERNAME = host.username;

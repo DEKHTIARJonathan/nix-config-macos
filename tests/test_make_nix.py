@@ -29,15 +29,16 @@ class MakeNixTests(unittest.TestCase):
                 'test "$(command -v nix)" = "$0" || exit 42\n'
                 'echo "default $*" >> log\nexit "$BUILD"'
             ),
+            "result/sw/bin/android-quest-tools": 'echo quest >> log\nexit "$QUEST"',
             "project/nix": "echo shadow >> log\nexit 1",
             "project/sudo": 'echo "sudo $*" >> log',
         }.items():
             file = self.root / path
-            file.parent.mkdir(exist_ok=True)
+            file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("#!/bin/sh\n" + body + "\n")
             file.chmod(0o755)
 
-    def run_make(self, *args, check=0, build=0):
+    def run_make(self, *args, check=0, build=0, quest=0):
         self.log.write_text("")
         result = subprocess.run(
             ["make", *args],
@@ -47,13 +48,14 @@ class MakeNixTests(unittest.TestCase):
                 "PATH": str(self.root / "project") + ":" + os.environ["PATH"],
                 "CHECK": str(check),
                 "BUILD": str(build),
+                "QUEST": str(quest),
             },
             capture_output=True,
             text=True,
         )
         self.assertEqual(
             result.returncode == 0,
-            not (check or build),
+            not (check or build or quest),
             result.stdout + result.stderr,
         )
         self.stdout = result.stdout
@@ -116,7 +118,7 @@ class MakeNixTests(unittest.TestCase):
             ("github-runner", ["install", "PROFILE=github-runner"]),
         ):
             with self.subTest(profile=profile):
-                guard, build, switch = self.run_make(*args)
+                guard, build, *tools, switch = self.run_make(*args)
                 self.assertEqual(guard, "setup --check-nix-quiet")
                 self.assertEqual(self.stdout.count("Determinate Nix ready."), 1)
                 self.assertEqual(
@@ -130,6 +132,13 @@ class MakeNixTests(unittest.TestCase):
                     "sudo ./result/sw/bin/darwin-rebuild switch "
                     f"--flake .#{profile} --no-update-lock-file",
                 )
+                if profile == "github-runner":
+                    self.assertEqual(tools, [])
+                else:
+                    self.assertEqual(tools, ["quest"])
+                    self.assertEqual(
+                        self.run_make(*args, quest=1), [guard, build, "quest"]
+                    )
                 if profile == "lightweight":
                     self.assertEqual(self.run_make("build-light"), [guard, build])
                 self.assertEqual(self.run_make(*args, build=1), [guard, build])

@@ -55,7 +55,7 @@ has passed a build or been activated.
 | `configuration.nix`                   | System CLI packages, Zsh integration, fonts, and Homebrew declarations.                                     |
 | `home.nix`                            | Home Manager shell/Git configuration, prompt file, helper commands, and user activation.                    |
 | `desktop.nix`                         | Applies the desktop preferences described in `settings/desktop.json`.                                       |
-| `android.nix`                         | Android Studio SDK selection, Java runtimes, and environment variables.                                     |
+| `android.nix`                         | Android Studio SDK selection, Quest signing tools, Java runtimes, and environment variables.                |
 | `mac-apps.nix`                        | Single inventory of vendor app downloads, hashes, bundle names, formats, and per-app exceptions.            |
 | `app-installation.nix`                | Produces native installation manifests and orders system activation.                                        |
 | `pkgs/app-sources.nix`                | Creates fixed-output `fetchurl` downloads from the app inventory.                                           |
@@ -202,9 +202,14 @@ Android Studio manages the writable SDK at `~/Library/Android/sdk`.
 SDK variables, and prefers its tools over the Homebrew platform-tools fallback.
 Keep the Java runtimes and registration managed by Nix. Do not reintroduce a
 competing Nix SDK. Install project-required components and accept licenses
-through Android Studio’s SDK Manager; preserve existing SDK data.
-Finder-launched Android Studio and project `sdk.dir` settings must select the
-same writable SDK.
+through SDK Manager. Both desktop profiles provision Quest signing tools with
+`android-quest-tools` from the built system before the privileged switch. Run
+setup only as the configured user in their own home environment. Keep the
+bootstrap SDK Manager scoped to missing command-line tools and the archive
+pinned by nixpkgs. Preserve existing SDK data and leave license decisions to the
+user. Run the same setup independently with
+`nix run --no-update-lock-file .#android-quest-tools`. Finder-launched Android
+Studio and project `sdk.dir` settings must select the same writable SDK.
 
 ## Required app download and hash workflow
 
@@ -566,7 +571,7 @@ builds `.#darwinConfigurations.${PROFILE}.system` (default `mac`) into `result`,
 without changing the lockfile. Its child build uses `--keep-going` so
 independent downloads and builds finish after a hash mismatch or other build
 failure; the overall failure status is preserved. `make install` depends on that
-successful build, then runs
+successful build and the desktop profiles’ user-level Android setup, then runs
 `sudo ./result/sw/bin/darwin-rebuild switch --flake .#${PROFILE} --no-update-lock-file`.
 The bundled launcher works before the first activation; `switch` records the
 system generation. Bare `make` means `make build`. Adding or editing these

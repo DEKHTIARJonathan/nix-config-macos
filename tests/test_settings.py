@@ -18,6 +18,114 @@ import setup_editors as editors
 import verify_development_tools as development
 
 
+@unittest.skipUnless(os.environ.get("QUEST_SETUP"), "Requires the Nix setup command")
+class QuestSetupTests(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory(prefix="Android home ")
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.sdk = self.home / "Library/Android/sdk"
+        self.requests = self.home / "requests"
+
+    def setup_sdk(self, reply="y", *, home=None):
+        return subprocess.run(
+            [os.environ["QUEST_SETUP"]],
+            check=False,
+            cwd=self.home,
+            env=dict(
+                os.environ,
+                HOME=str(home or self.home),
+                REPO_OS_OVERRIDE="linux",
+                ANDROID_CLI_BIN="/unexpected/android",
+            ),
+            input=reply + "\n",
+            capture_output=True,
+            text=True,
+        )
+
+    def test_wrong_home_fails_before_creating_an_sdk(self):
+        other = self.home / "other"
+        other.mkdir()
+        result = self.setup_sdk(home=other)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("configured user", result.stderr)
+        self.assertEqual(list(other.iterdir()), [])
+        self.assertFalse(self.sdk.exists())
+
+    def test_missing_signing_files_require_build_tools_only(self):
+        self.assertEqual(self.setup_sdk().returncode, 0)
+        for name in ("lib/apksigner.jar", "zipalign"):
+            with self.subTest(name=name):
+                self.requests.unlink()
+                (self.sdk / "build-tools/36.0.0" / name).unlink()
+                result = self.setup_sdk("n")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("setup incomplete", result.stderr)
+                self.assertEqual(
+                    self.requests.read_text().splitlines()[4:], ["build-tools;36.0.0"]
+                )
+                self.assertEqual(self.setup_sdk().returncode, 0)
+
+    def test_empty_executables_are_not_usable_tools(self):
+        self.assertEqual(self.setup_sdk().returncode, 0)
+        for path, package in (
+            ("cmdline-tools/latest/bin/sdkmanager", "cmdline-tools;latest"),
+            ("build-tools/36.0.0/aapt2", "build-tools;36.0.0"),
+            ("build-tools/36.0.0/apksigner", "build-tools;36.0.0"),
+            ("build-tools/36.0.0/zipalign", "build-tools;36.0.0"),
+        ):
+            with self.subTest(path=path):
+                self.requests.unlink()
+                tool = self.sdk / path
+                tool.chmod(0o755)
+                tool.write_bytes(b"")
+                result = self.setup_sdk()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.requests.read_text().splitlines()[4:], [package])
+                self.assertGreater(tool.stat().st_size, 0)
+
+    def test_bootstrap_preserves_existing_tools_and_skips_complete_sdk(self):
+        result = self.setup_sdk()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.requests.read_text().splitlines(),
+            [
+                str(self.sdk),
+                str(self.sdk),
+                f"--sdk_root={self.sdk}",
+                "--install",
+                "build-tools;36.0.0",
+                "cmdline-tools;latest",
+                "platforms;android-36",
+            ],
+        )
+        self.requests.unlink()
+        manager = self.sdk / "cmdline-tools/latest/bin/sdkmanager"
+        manager.unlink()
+        manager.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/requests"\necho repaired > platforms/android-36/android.jar\n'
+        )
+        manager.chmod(0o755)
+        self.assertEqual(self.setup_sdk().returncode, 0)
+        self.assertFalse(self.requests.exists())
+        (self.sdk / "platforms/android-36/android.jar").unlink()
+        self.assertEqual(self.setup_sdk().returncode, 0)
+        self.assertEqual(
+            self.requests.read_text().splitlines(),
+            [f"--sdk_root={self.sdk}", "--install", "platforms;android-36"],
+        )
+
+    def test_declining_license_or_failed_install_blocks_setup_until_retry(self):
+        declined = self.setup_sdk("n")
+        self.assertNotEqual(declined.returncode, 0)
+        self.assertIn("setup incomplete", declined.stderr)
+        marker = self.home / "fail"
+        marker.touch()
+        self.assertEqual(self.setup_sdk().returncode, 17)
+        marker.unlink()
+        self.assertEqual(self.setup_sdk().returncode, 0)
+
+
 class AgentSkillsTests(unittest.TestCase):
     def test_copies_every_entry_and_always_replaces_managed_copies(self):
         with tempfile.TemporaryDirectory() as directory:

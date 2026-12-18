@@ -40,6 +40,9 @@ install-light:
 # Use the built system's launcher, including on a laptop's first activation.
 # switch also records the system generation for subsequent rollbacks.
 install: build
+ifneq ($(filter mac lightweight,$(PROFILE)),)
+	@./result/sw/bin/android-quest-tools
+endif
 	@sudo ./result/sw/bin/darwin-rebuild switch --flake .#$(PROFILE) --no-update-lock-file
 
 # Remove unreferenced store paths while preserving profiles and build roots.

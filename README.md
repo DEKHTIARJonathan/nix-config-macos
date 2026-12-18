@@ -90,7 +90,7 @@ still supplies its own compatibility flags internally.
 | `desktop.nix`           | Captured appearance, locale, Dock, and trackpad preferences         |
 | `settings/`             | Live Mac settings snapshot, profiles, and extension inventories     |
 | `scripts/`              | Nix bootstrap, migration, settings, editor and tool checks          |
-| `android.nix`           | Native Nix Android tools and Java runtime                           |
+| `android.nix`           | Android SDK setup, shell paths and Java runtimes                    |
 | `mac-apps.nix`          | Shared inventory: app URLs, hashes, formats, and exceptions         |
 | `app-installation.nix`  | Installs missing native app bundles and PKG products                |
 | `pkgs/mk-macos-app.nix` | Shared DMG/ZIP app and embedded PKG builder                         |
@@ -290,17 +290,19 @@ before building; edits to already tracked files need no commit to take effect.
 Use `make install` for the standard desktop, `make install-light` for the
 lightweight desktop or `make install PROFILE=github-runner` for a runner.
 
-`make install` first runs `make build` as your user, then uses `sudo` to run
-`darwin-rebuild switch` from the built `result` system. This works before
-`darwin-rebuild` is on PATH and records the system generation for rollbacks. The
-switch step re-evaluates the locked flake and normally reuses the completed
-build. If the build fails, activation does not run. This is the step that
-changes the system. Activation configures shell initialization, installs the
-persistent package profile, leaves Nixd in charge of Nix, adopts existing native
-Homebrew, and installs missing app bundles in `/Applications`. Existing apps are
-preserved, including versions installed by their own updaters. It also activates
-Home Manager, applies desktop preferences, and performs the first-time personal
-settings restoration described below.
+`make install` first runs `make build` as your user. Both desktop profiles then
+[prepare the writable Android SDK](#android-sdk-maintenance) as your user.
+Installed SDK components persist even if the switch later fails. After setup
+succeeds, Make uses `sudo` to run `darwin-rebuild switch` from the built
+`result` system. This works before `darwin-rebuild` is on PATH and records the
+system generation for rollbacks. The switch step re-evaluates the locked flake
+and normally reuses the completed build. If the build fails, activation does not
+run. This is the step that changes the system. Activation configures shell
+initialization, installs the persistent package profile, leaves Nixd in charge
+of Nix, adopts existing native Homebrew, and installs missing app bundles in
+`/Applications`. Existing apps are preserved, including versions installed by
+their own updaters. It also activates Home Manager, applies desktop preferences,
+and performs the first-time personal settings restoration described below.
 
 Existing Homebrew packages remain installed because `cleanup = "none"`;
 automatic Brew updates and upgrades are disabled. Existing applications are left
@@ -1087,21 +1089,37 @@ Android Studio manages the writable SDK at `~/Library/Android/sdk`.
 `android.nix` points `ANDROID_HOME` and `ANDROID_SDK_ROOT` there, using the
 configured account’s home directory. It also adds the SDK’s `platform-tools` and
 `cmdline-tools/latest/bin` directories ahead of the Homebrew fallback paths. Nix
-continues to provide and register JDK 21 and JDK 25, with JDK 21 the default; it
-no longer installs an Android SDK or accepts SDK licenses automatically.
+provides JDK 21 and JDK 25, with JDK 21 as the default.
 
-Use Android Studio’s SDK Manager to install and update project components and
-accept their licenses. For the project reporting missing components, select
-Android platform 36, NDK `28.2.13676358`, and the required Android build-tools
-36.x version. Existing components in this SDK are preserved; no reinstall is
-needed if they are already present.
+Run `make install` or `make install-light` without sudo as the account in
+[`host.nix`](host.nix). Both prepare Android SDK Command-line Tools (latest),
+Android Platform 36 and Build Tools 36.0.0 for Quest APK signing tests. Both
+desktop builds include a bootstrap SDK Manager pinned by nixpkgs. Setup uses it
+only when the writable SDK lacks `cmdline-tools/latest/bin/sdkmanager`.
+Otherwise it uses the SDK's own manager to request missing components. A
+complete installation skips SDK Manager entirely.
+
+Review any Google license prompt in the terminal. If you decline or a download
+fails, the system switch stops. Rerun the install command to resume. If SDK
+Manager reports a package as installed but setup still reports missing files,
+repair that package in Android Studio's SDK Manager. You can rerun SDK setup
+from this checkout without activating the system.
+
+```sh
+nix run --no-update-lock-file .#android-quest-tools
+```
+
+For native Quest builds, also install NDK `28.2.13676358` through Android
+Studio.
 
 After `make install`, open a new login terminal and check:
 
 ```sh
 printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$ANDROID_HOME" "$ANDROID_SDK_ROOT"
 type -a adb fastboot sdkmanager
-ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk"
+"$ANDROID_HOME/build-tools/36.0.0/aapt2" version
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" version
+ls "$ANDROID_HOME/platforms/android-36/android.jar"
 ```
 
 For Finder-launched Android Studio, explicitly select the same SDK directory;
