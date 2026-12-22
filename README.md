@@ -769,12 +769,17 @@ adjustment. "Use as Defaults" applies view options to folders using that view;
 it does not reset every folder's view. Activation does not delete `.DS_Store`
 files or overwrite saved folder views.
 
+Homebrew installs Ghostty. Home Manager sets `TERMINAL` for tools that honor it
+and selects Ghostty as the Launch Services shell for Unix executables. This
+leaves script editor associations and app-specific terminal choices alone. On
+first use, approve the change if macOS prompts you.
+
 On the first Home Manager activation, after applications are installed:
 
 - Missing VS Code/Zed settings files are seeded. Existing files and symlinks,
   including dangling symlinks, are preserved.
-- The captured 33-entry Dock order is restored. Managed apps resolve to
-  `/Applications`, with existing original locations as fallback. Missing apps
+- The saved 34-entry Dock order (Ghostty last) is restored. Managed apps resolve
+  to `/Applications`, with existing original locations as fallback. Missing apps
   are reported and skipped; folder stacks and other preferences are preserved.
   Apps in the Dock snapshot are not implicitly installed.
 - The 13 captured Terminal profiles are merged with existing profiles. **Basic**

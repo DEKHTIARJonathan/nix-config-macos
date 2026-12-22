@@ -163,5 +163,10 @@
     "name": "Mole",
     "path": "/Applications/Mole.app",
     "managed": true
+  },
+  {
+    "name": "Ghostty",
+    "path": "/Applications/Ghostty.app",
+    "managed": true
   }
 ]

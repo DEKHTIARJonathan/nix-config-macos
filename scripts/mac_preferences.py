@@ -74,3 +74,45 @@ class Preferences:
             for item in (value, data, app):
                 if item:
                     self.cf.CFRelease(item)
+
+    def shell_handler(self):
+        """Read only the Launch Services shell role for Unix executables."""
+        services = ct.CDLL(
+            "/System/Library/Frameworks/CoreServices.framework/CoreServices"
+        )
+        copy = services.LSCopyDefaultRoleHandlerForContentType
+        copy.argtypes, copy.restype = [ct.c_void_p, ct.c_uint32], ct.c_void_p
+        convert = self.cf.CFStringGetCString
+        convert.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_long, ct.c_uint32]
+        convert.restype = ct.c_bool
+        uti = self._string("public.unix-executable")
+        handler = None
+        try:
+            handler = copy(uti, 8)  # kLSRolesShell
+            if not handler:
+                return ""
+            buffer = ct.create_string_buffer(1024)
+            if not convert(handler, buffer, len(buffer), 0x08000100):
+                raise RuntimeError("Cannot read current shell handler")
+            return buffer.value.decode()
+        finally:
+            if handler:
+                self.cf.CFRelease(handler)
+            self.cf.CFRelease(uti)
+
+    def set_shell_handler(self, bundle_id):
+        services = ct.CDLL(
+            "/System/Library/Frameworks/CoreServices.framework/CoreServices"
+        )
+        assign = services.LSSetDefaultRoleHandlerForContentType
+        assign.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_void_p]
+        assign.restype = ct.c_int32
+        uti = self._string("public.unix-executable")
+        handler = self._string(bundle_id)
+        try:
+            status = assign(uti, 8, handler)  # kLSRolesShell
+            if status:
+                raise RuntimeError(f"Cannot set shell handler (OSStatus {status})")
+        finally:
+            self.cf.CFRelease(handler)
+            self.cf.CFRelease(uti)

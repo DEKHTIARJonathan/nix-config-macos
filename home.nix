@@ -40,6 +40,7 @@ in
   home = {
     sessionVariables.CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE = "1";
     sessionVariables.DOCKER_BUILDKIT = "1";
+    sessionVariables.TERMINAL = "/Applications/Ghostty.app/Contents/MacOS/ghostty";
     packages = [
       editors
       restore

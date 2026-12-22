@@ -727,6 +727,26 @@ def restore_desktop(
     dry_run=False,
     applications=Path("/Applications"),
 ):
+    if component == "ghostty":
+        if not (applications / "Ghostty.app/Contents/MacOS/ghostty").is_file():
+            print("Skipping default terminal selection until Ghostty is installed")
+            return
+        target = "com.mitchellh.ghostty"
+        previous = preferences.shell_handler()
+        if previous == target:
+            return
+        print(
+            f"{'Would select' if dry_run else 'Selecting'} Ghostty for Unix executables"
+        )
+        if dry_run:
+            return
+        backup = backup_path(home, "shell-handler.txt")
+        atomic_write(backup, (previous + "\n").encode())
+        print(f"Backup: {backup}")
+        preferences.set_shell_handler(target)
+        if preferences.shell_handler() != target:
+            raise RuntimeError("macOS did not select Ghostty as the shell handler")
+        return
     marker = state_directory(home) / f"{component}-restored"
     keep_snapshot = once and marker.exists()
     if keep_snapshot and component != "terminal":
@@ -797,6 +817,7 @@ def main():
             "kiri",
             "finder",
             "dock",
+            "ghostty",
             "terminal",
             "all",
         ],
@@ -833,6 +854,7 @@ def main():
             "kiri",
             "finder",
             "dock",
+            "ghostty",
             "terminal",
         ]
         if args.component == "all"

@@ -183,6 +183,7 @@
       "azure-cli" # Microsoft Azure CLI.
       "claude-code"
       "codex"
+      "ghostty"
       "hiddenbar"
     ];
 

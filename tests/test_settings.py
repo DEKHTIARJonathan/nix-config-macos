@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -1401,6 +1401,44 @@ class RestoreTests(unittest.TestCase):
             ],
             original.as_uri() + "/",
         )
+
+    def test_ghostty_selection_preserves_previous_handler_and_retries(self):
+        apps = Path(self.temporary.name) / "Applications"
+        preferences = Mock(spec=restore.Preferences)
+        preferences.shell_handler.return_value = "com.apple.Terminal"
+
+        def select(dry_run=False):
+            restore.restore_desktop(
+                "ghostty",
+                self.source,
+                self.home,
+                preferences,
+                once=True,
+                dry_run=dry_run,
+                applications=apps,
+            )
+
+        select()
+        preferences.shell_handler.assert_not_called()
+        binary = apps / "Ghostty.app/Contents/MacOS/ghostty"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        select(dry_run=True)
+        preferences.set_shell_handler.assert_not_called()
+        self.assertFalse(self.home.exists())
+        with self.assertRaisesRegex(RuntimeError, "did not select"):
+            select()
+        backups = restore.state_directory(self.home) / "backups"
+        self.assertEqual(
+            next(backups.glob("*-shell-handler.txt")).read_text().strip(),
+            "com.apple.Terminal",
+        )
+        target = "com.mitchellh.ghostty"
+        preferences.shell_handler.side_effect = ["com.apple.Terminal", target, target]
+        select()
+        select()
+        preferences.set_shell_handler.assert_called_with(target)
+        self.assertEqual(preferences.set_shell_handler.call_count, 2)
 
     def test_empty_dock_does_not_write_or_mark_complete(self):
         source = Path(self.temporary.name) / "source"
