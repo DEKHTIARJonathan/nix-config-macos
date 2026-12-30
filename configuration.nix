@@ -155,6 +155,8 @@
   # Native apps and frequently updated CLIs maintained outside the Nix store.
   homebrew = {
 
+    masApps."Blackmagic Disk Speed Test" = 425264550;
+
     taps = [
       "oleksandrkrupko/debloat"
       "oven-sh/bun"
